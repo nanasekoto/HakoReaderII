@@ -1,0 +1,29 @@
+# Hako Pocket 1.0.4 · hiển thị S4 theo số đo
+
+Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpowers/specs/2026-12-02-s4-display-104-design.md). Chỉ áp dụng khi `DeviceProfile.eink()`; layout K60 giữ nguyên.
+
+## Đo trên S4 (2026-12-02, app đo riêng, hai vòng, chủ sở hữu nhìn bằng mắt)
+
+| Hạng mục | Kết quả | Quy tắc |
+| --- | --- | --- |
+| Mức xám (32 bậc) | 1–12 ra đen, 28–32 ra trắng, 13–27 phân biệt được | Chữ chỉ đen hoặc trắng; nền nhấn duy nhất `#CECECE` (bậc 26) |
+| Chữ đọc 22sp | Không khử răng cưa; viền 0,5px đọc dễ nhất, 0,3px nét nhất | `FILL_AND_STROKE` 0,5px (Vừa, mặc định) hoặc 0,3px (Mảnh), chỉ từ 20sp |
+| Chữ giao diện | Không khử răng cưa, 14sp | Cỡ nền 14sp |
+| Nét kẻ | Không khử răng cưa; ngang/tròn/bo 1px, chéo 2px | Icon có nét chéo 2px, còn lại 1px |
+| Toàn màn | `WindowInsetsController` cho 480×800 (+52px) | App ẩn thanh hệ thống; vuốt mép mới hiện tạm |
+| Làm mới màn | Lệnh hãng không xóa bóng; khung đen 250ms rồi trắng 250ms xóa được | Nút làm mới = khung đen → trắng, chặn chạm 500ms |
+| Khóa thanh hệ thống | Lệnh khóa của hãng không cho app dùng; `collapsePanels()` đóng trong ~10ms | Khi khóa cảm ứng: kéo thanh xuống thì đóng ngay; có thể còn chớp |
+
+## Thay đổi
+
+- **Đầu màn danh sách:** giờ · pin và nút làm mới màn nằm trong hàng tiêu đề. Giờ/pin chỉ đọc khi màn được vẽ, không có hẹn giờ (mỗi lần vẽ e-ink tốn điện).
+- **Danh sách:** bỏ dòng trạng thái tải và dòng thông tin phụ; phản hồi thao tác ("Đang cập nhật nền") hiện trong dòng đếm cuối màn, không đổi số truyện trên màn.
+- **Trình đọc (bố cục A):** bỏ dòng đầu; tên chương in đậm ở đầu trang đầu của chương. Dòng cuối: trang bên trái, giữa là "15:23 · 87%" (thêm "Khóa · " khi khóa, "Tải N%" khi đang tải, thông báo khi có), phải là số chương còn lại. Ngắt trang trang đầu tính phần tên chương nhưng vẫn giữ mốc vị trí đã lưu.
+- **Tự làm mới màn** sau 5/10/20 trang (mặc định 10, có thể tắt); menu đọc có "Làm mới màn". Cài đặt đọc thêm "Độ đậm chữ đọc: Vừa/Mảnh".
+- **Rà soát:** bảng cài đặt chỉ còn nút quay lại ở đầu; ẩn Trước/Sau khi chỉ một trang; thanh công cụ đọc có chữ dưới icon; menu đọc có tiêu đề; "Mới cập nhật" có icon riêng.
+
+## Kiểm chứng
+
+- JVM: `PageBreaks` trang đầu ngắn hơn, mốc vẫn là ranh giới trang, dòng quá cao không lặp vô hạn.
+- Giả lập S4/điện thoại (`FixtureJourneyTest`, ca `s4-display` và kiểm tra bảng): chữ đen/trắng không khử răng cưa, toàn màn, ô giờ/pin, khung làm mới, đếm trang tự làm mới, đóng thanh khi khóa (không đóng khi hộp thoại của app đang mở), trình đọc không dòng đầu và có tên chương ở trang đầu, các hàng cài đặt không bị cắt, Back từ trình đọc không hỏi thoát. Điện thoại: không có ô trạng thái S4.
+- Chưa kiểm bằng máy: độ chớp thực tế khi kéo thanh hệ thống lúc khóa; chủ sở hữu xác nhận trên S4.

@@ -2,7 +2,7 @@
 
 Ứng dụng chính kế thừa **Hako Reader II**, dành cho **Xteink S4** và **Redmi K60**. Ubuntu lấy và chuẩn hóa nội dung; điện thoại giữ thư viện, file đọc và giao diện native offline.
 
-**1.0.3 · code75 · Android 8+ · `vn.nanase.hako`**. Cài đè bằng cùng chữ ký để giữ dữ liệu.
+**1.0.4 · code76 · Android 8+ · `vn.nanase.hako`**. Cài đè bằng cùng chữ ký để giữ dữ liệu.
 
 - [Tải APK / QR](https://nanains.duckdns.org/hako/download) · [GitHub Releases](https://github.com/nanasekoto/HakoReaderII/releases)
 - [Hướng dẫn sử dụng](docs/USER_GUIDE.md)
