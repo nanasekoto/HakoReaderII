@@ -10,7 +10,7 @@ public final class IconButton extends View {
  protected void onDraw(Canvas c){
   super.onDraw(c);
   float size=Math.min(Math.min(getWidth(),getHeight())*.64f,24*getResources().getDisplayMetrics().density);
-  c.save();c.translate((getWidth()-size)/2,(getHeight()-size)/2);c.scale(size/24,size/24);p.setColor(Color.BLACK);p.setStrokeWidth(1.35f);p.setStyle(Paint.Style.STROKE);
+  c.save();c.translate((getWidth()-size)/2,(getHeight()-size)/2);c.scale(size/24,size/24);boolean eink=DeviceProfile.eink(getContext());p.setAntiAlias(!eink);p.setColor(Color.BLACK);p.setStrokeWidth(eink?EinkStyle.iconStroke(getContext(),kind,size/24):1.35f);p.setStyle(Paint.Style.STROKE);
   if(kind==0){Path q=new Path();q.moveTo(2,11);q.lineTo(12,2);q.lineTo(22,11);q.moveTo(5,9);q.lineTo(5,22);q.lineTo(19,22);q.lineTo(19,9);c.drawPath(q,p);}
   else if(kind==1){for(int y=5;y<=19;y+=7){c.drawLine(3,y,5,y,p);c.drawLine(9,y,22,y,p);}}
   else if(kind==2){Path q=new Path();q.moveTo(12,21);q.cubicTo(4,14,2,8.5f,6.5f,5);q.cubicTo(9.5f,2.5f,12,5.5f,12,6.5f);q.cubicTo(12,5.5f,14.5f,2.5f,17.5f,5);q.cubicTo(22,8.5f,20,14,12,21);q.close();c.drawPath(q,p);}
@@ -33,6 +33,7 @@ public final class IconButton extends View {
   else if(kind==23){c.drawLine(4,6,20,6,p);c.drawRect(6,6,18,21,p);c.drawLine(9,3,15,3,p);c.drawLine(10,10,10,18,p);c.drawLine(14,10,14,18,p);}
   else if(kind==20){c.drawRect(5,4,9,20,p);c.drawRect(15,4,19,20,p);}
   else if(kind==21){c.drawLine(6,3,6,21,p);c.drawLine(2,7,6,3,p);c.drawLine(6,3,10,7,p);c.drawLine(18,3,18,21,p);c.drawLine(14,17,18,21,p);c.drawLine(18,21,22,17,p);}
+  else if(kind==24){c.drawLine(3,7,14,7,p);c.drawLine(3,13,21,13,p);c.drawLine(3,19,21,19,p);p.setStyle(Paint.Style.FILL);c.drawCircle(19,6,3,p);}
   else {for(int x=4;x<=20;x+=8)c.drawCircle(x,12,1.5f,p);}c.restore();
  }
 }

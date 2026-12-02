@@ -68,13 +68,28 @@ public final class FixtureJourneyTest extends Instrumentation {
   ViewGroup row=(ViewGroup)bottom;for(int n=0;n<row.getChildCount();n++)check(row.getChildAt(n).getHeight()>=target,"Every reader action is visible and touchable");
   int[] a=new int[2],b=new int[2];top.getLocationOnScreen(a);bottom.getLocationOnScreen(b);
   check(a[1]+top.getHeight()<=b[1],"Reader toolbars do not overlap each other");
-  check(page.getInt(reader)==before,"Showing tools does not repaginate or move the reader");shot("reader-tools");
+  check(page.getInt(reader)==before,"Showing tools does not repaginate or move the reader");if(eink)check(tagged(top,"tool_label")==6,"Each S4 reader tool shows a word under its icon");shot("reader-tools");
   call("hideToolbar",new Class<?>[]{});check(top.getVisibility()==View.GONE&&bottom.getVisibility()==View.GONE,"Both reading toolbars dismiss together");
   check(page.getInt(reader)==before,"Hiding tools preserves the page");
  }
  // Window focus moves asynchronously. A panel dismissed before it ever received focus lets a later shot() see the activity's stale focus, then lose and regain it mid-capture (hakoapp-a73). Settle focus on the panel, dismiss it, and wait for it to detach.
  void closePanel()throws Exception{Dialog d=(Dialog)field("settingsDialog");if(d!=null&&d.isShowing()){View panel=d.getWindow().getDecorView();waitFor(panel::hasWindowFocus);runOnMainSync(d::dismiss);waitFor(()->!panel.isAttachedToWindow());}waitForIdleSync();}
- void pagePanel(String name)throws Exception{Dialog d=(Dialog)field("settingsDialog");check(d!=null&&d.isShowing(),name+" is open");SettingsPages p=pager(d.getWindow().getDecorView());shot(name+"-1");if(eink){check(p!=null,name+" uses S4 whole-content pager");int[] y={0};runOnMainSync(()->{p.turn(1);y[0]=p.viewport().getScrollY();});waitForIdleSync();check(y[0]>=0,name+" page key is handled by panel");shot(name+"-2");}closePanel();}
+ void pagePanel(String name)throws Exception{Dialog d=(Dialog)field("settingsDialog");check(d!=null&&d.isShowing(),name+" is open");SettingsPages p=pager(d.getWindow().getDecorView());shot(name+"-1");if(eink){check(p!=null,name+" uses S4 whole-content pager");View panelRoot=d.getWindow().getDecorView();check(panelRoot.getHeight()==displayHeight(),name+" panel uses the whole screen");check(inkFaults(panelRoot)==0,name+" panel text is black or white without anti-aliasing");check(find(panelRoot,"Đóng")==null&&described(panelRoot,"Quay lại")!=null,name+" panel has one close control");View prev=find(panelRoot,"← Trước");int total=pageCount(p.viewport());check(total>1?prev!=null&&prev.isShown():prev==null||!prev.isShown(),name+" page buttons only when there is more than one page ("+total+")");ViewGroup rows=(ViewGroup)((ViewGroup)p.viewport().getChildAt(0)).getChildAt(0);for(int pg=0;pg<total;pg++){int top=p.viewport().getScrollY(),bottom=top+p.viewport().getHeight();for(int r=0;r<rows.getChildCount();r++){View row=rows.getChildAt(r);if(row.getVisibility()==View.VISIBLE&&row.getTop()>=top&&row.getTop()<bottom&&row.getHeight()<=p.viewport().getHeight())check(row.getBottom()<=bottom,name+" page "+(pg+1)+" row "+r+" is whole ("+row.getBottom()+"<="+bottom+")");}runOnMainSync(()->p.turn(1));waitForIdleSync();}runOnMainSync(()->{for(int back=0;back<total;back++)p.turn(-1);});waitForIdleSync();int[] y={0};runOnMainSync(()->{p.turn(1);y[0]=p.viewport().getScrollY();});waitForIdleSync();check(y[0]>=0,name+" page key is handled by panel");shot(name+"-2");}closePanel();}
+ // S4 1.0.4 (docs/superpowers/specs/2026-12-02-s4-display-104-design.md): ink, full screen, refresh, shade, reader layout A.
+ int inkFaults(View v){int bad=0;if(v.getVisibility()!=View.VISIBLE)return 0;if(v instanceof TextView){TextView t=(TextView)v;int c=t.getCurrentTextColor();if(t.getText().length()>0&&(t.getPaint().isAntiAlias()||(c!=android.graphics.Color.BLACK&&c!=android.graphics.Color.WHITE))){bad++;report("INK "+t.getText()+" aa="+t.getPaint().isAntiAlias()+" color="+Integer.toHexString(c));}}if(v instanceof ViewGroup)for(int n=0;n<((ViewGroup)v).getChildCount();n++)bad+=inkFaults(((ViewGroup)v).getChildAt(n));return bad;}
+ View described(View v,String label){CharSequence said=v.getContentDescription();if(said!=null&&label.contentEquals(said)&&v.isShown())return v;if(v instanceof ViewGroup)for(int n=0;n<((ViewGroup)v).getChildCount();n++){View f=described(((ViewGroup)v).getChildAt(n),label);if(f!=null)return f;}return null;}
+ int tagged(View v,String tag){int n=tag.equals(v.getTag())&&v.isShown()?1:0;if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)n+=tagged(((ViewGroup)v).getChildAt(i),tag);return n;}
+ int displayHeight(){android.util.DisplayMetrics m=new android.util.DisplayMetrics();activity.getDisplay().getRealMetrics(m);return m.heightPixels;}
+ int intField(Object owner,Class<?> type,String name)throws Exception{Field f=type.getDeclaredField(name);f.setAccessible(true);return f.getInt(owner);}
+ void setInt(String name,int value)throws Exception{Field f=MainActivity.class.getDeclaredField(name);f.setAccessible(true);f.setInt(activity,value);}
+ int pageCount(ScrollView v)throws Exception{Method m=v.getClass().getDeclaredMethod("pageCount");m.setAccessible(true);return (Integer)m.invoke(v);}
+ int flashColor(View cover){return ((android.graphics.drawable.ColorDrawable)cover.getBackground()).getColor();}
+ void shadeCase(boolean expectCollapse,String why)throws Exception{int before=(Integer)field("shadeCollapses");runOnMainSync(()->activity.onWindowFocusChanged(false));runOnMainSync(()->activity.onWindowFocusChanged(true));int after=(Integer)field("shadeCollapses");check(after==before+(expectCollapse?1:0),why);}
+ void screenChecks(String name)throws Exception{waitForIdleSync();if(!eink){check(tagged(root(),EinkStyle.STATUS_TAG)==0,name+": phone keeps its layout (no S4 status cell)");return;}
+  check(inkFaults(root())==0,name+": every S4 text is black or white and not anti-aliased");
+  check(root().getHeight()==displayHeight(),name+": S4 uses the whole screen ("+root().getHeight()+"/"+displayHeight()+")");
+  check(matching(root(),"\\d\\d:\\d\\d · (\\d+|\\?)%")!=null&&tagged(root(),EinkStyle.STATUS_TAG)==1,name+": header shows time and battery once");
+  check(matching(root(),".*chuẩn bị \\d+ms.*")==null,name+": no preparation timing text on screen");}
  public void onCreate(Bundle values){args=values;super.onCreate(values);start();}
  public void onStart(){Bundle output=new Bundle();try{
   context=getTargetContext();if(!"vn.nanase.hako.qa".equals(context.getPackageName()))throw new SecurityException("Never seed or clear the production application");
@@ -86,6 +101,39 @@ public final class FixtureJourneyTest extends Instrumentation {
   scenario("local-upload-outbox",()->{String result=(String)Class.forName("vn.nanase.hako.FixtureUploadProbe").getMethod("run",Context.class).invoke(null,context);check(result.contains("hash-verified-ACK"),"Android file outbox survives disconnect, gives position priority and requires a real receipt");});
   activity=(MainActivity)startActivitySync(new Intent().setClassName(context.getPackageName(),"vn.nanase.hako.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();
   scenario("home",()->{call("library",new Class<?>[]{});check(find(root(),"Đọc tiếp")!=null&&find(root(),"Cài đặt")!=null,"Home exposes reading and settings");shot("home");if(eink){runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_VOLUME_DOWN)));runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_VOLUME_DOWN)));shot("home-next");}});
+  scenario("s4-display",()->{
+   call("library",new Class<?>[]{});screenChecks("home");
+   call("bookList",new Class<?>[]{boolean.class},false);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);screenChecks("recent");
+   call("bookList",new Class<?>[]{boolean.class},true);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);screenChecks("shelf");
+   if(!eink)return;
+   final View refresh=described(root(),"Làm mới màn");check(refresh!=null,"Header has the screen refresh button");
+   final ViewGroup decor=(ViewGroup)root();runOnMainSync(refresh::performClick);final View cover=decor.findViewWithTag(EinkStyle.FLASH_TAG);
+   check(cover!=null&&flashColor(cover)==android.graphics.Color.BLACK,"Refresh starts with a black frame");
+   waitFor(()->flashColor(cover)==android.graphics.Color.WHITE);check(flashColor(cover)==android.graphics.Color.WHITE,"Then a white frame");
+   waitFor(()->decor.findViewWithTag(EinkStyle.FLASH_TAG)==null);check(decor.findViewWithTag(EinkStyle.FLASH_TAG)==null,"Then the screen is back");
+   android.content.SharedPreferences p=context.getSharedPreferences("settings",0);int oldEvery=p.getInt("eink_refresh_pages",10);
+   try{
+    call("openChapter",new Class<?>[]{String.class,String.class},"truyen-999910","truyen-999910-2");waitFor(()->field("nativeReader")!=null);final NativeReader reader=(NativeReader)field("nativeReader");waitFor(()->reader.getHeight()>0);waitForIdleSync();
+    check(intField(reader,NativeReader.class,"headerHeight")==0,"S4 reader has no header line");
+    check(root().getHeight()==displayHeight(),"S4 reader uses the whole screen");
+    runOnMainSync(()->reader.jump(false));waitForIdleSync();
+    check(intField(reader,NativeReader.class,"titleBand")>0&&intField(reader,NativeReader.class,"page")==0,"Chapter title is drawn on the chapter's first page");shot("reader-first-page");
+    p.edit().putInt("eink_refresh_pages",5).commit();setInt("refreshTurns",0);int flashes=0;
+    for(int turn=1;turn<=5;turn++){runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_VOLUME_DOWN)));runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_VOLUME_DOWN)));waitForIdleSync();if(decor.findViewWithTag(EinkStyle.FLASH_TAG)!=null)flashes++;if(turn<5)check((Integer)field("refreshTurns")==turn,"Page turn "+turn+" is counted");}
+    check(flashes==1&&(Integer)field("refreshTurns")==0,"Five page turns give exactly one automatic refresh");
+    check(intField(reader,NativeReader.class,"page")>0,"Later pages are reached");waitFor(()->decor.findViewWithTag(EinkStyle.FLASH_TAG)==null);shot("reader-later-page");
+    call("toggleTouchLock",new Class<?>[]{});
+    try{
+     shadeCase(true,"Locked: losing focus to the shade closes it");
+     call("readerMenu",new Class<?>[]{});waitFor(EinkStyle::ownDialogShowing);check(EinkStyle.ownDialogShowing(),"Own menu is open while locked");
+     shadeCase(false,"Locked: our own dialog does not trigger shade closing");
+     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);waitFor(()->!EinkStyle.ownDialogShowing());
+    }finally{if((Boolean)field("touchLocked"))call("toggleTouchLock",new Class<?>[]{});}
+    shadeCase(false,"Unlocked: the shade is left alone");
+    call("hideToolbar",new Class<?>[]{});sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);waitFor(()->field("nativeReader")==null);waitForIdleSync();
+    check(field("nativeReader")==null&&!EinkStyle.ownDialogShowing(),"Back from the reader returns without the exit dialog");
+   }finally{p.edit().putInt("eink_refresh_pages",oldEvery).commit();call("library",new Class<?>[]{});}
+  });
   scenario("persisted-lock-home-recovery",()->{
    call("library",new Class<?>[]{});
    try{

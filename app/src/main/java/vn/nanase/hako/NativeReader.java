@@ -37,7 +37,8 @@ public final class NativeReader extends View {
  private int headerHeight=0,footerHeight=0,remainingChapters=-1;
  public void setRemainingChapters(int value){if(remainingChapters!=value){remainingChapters=value;invalidate();}}
  public String remainingChapterText(){return remainingChapters<0?"Còn ? ch":"Còn "+remainingChapters+" ch";}
- public void setTitles(String book,String chapter){this.bookTitle=book==null?"":book.trim();this.chapterTitle=chapter==null?"":chapter.trim();invalidate();}
+ public void setTitles(String book,String chapter){String nextChapter=chapter==null?"":chapter.trim();boolean changed=!nextChapter.equals(chapterTitle);this.bookTitle=book==null?"":book.trim();this.chapterTitle=nextChapter;if(changed&&eink&&layout!=null){capture();reflow();}else invalidate();}
+ private final boolean eink;private StaticLayout titleLayout;private int titleBand;
  private boolean isSyncing=false;private int syncPct=100;
  public void setSyncStatus(boolean syncing,int pct){
   if(this.isSyncing!=syncing||this.syncPct!=pct){
@@ -52,7 +53,9 @@ public final class NativeReader extends View {
   super(c);this.chapterDir=dir;this.listener=listener;setBackgroundColor(Color.WHITE);setFocusable(true);paint.setColor(Color.BLACK);
   statusPaint.setColor(Color.rgb(80,80,80));statusPaint.setTypeface(Typeface.DEFAULT);
   float sp10=12f*getResources().getDisplayMetrics().scaledDensity;statusPaint.setTextSize(sp10);
-  headerHeight=(int)(16*getResources().getDisplayMetrics().density);
+  eink=DeviceProfile.eink(c);
+  headerHeight=eink?0:(int)(16*getResources().getDisplayMetrics().density);
+  if(eink){paint.setAntiAlias(false);paint.setSubpixelText(false);statusPaint.setAntiAlias(false);statusPaint.setColor(Color.BLACK);}
   footerHeight=(int)(16*getResources().getDisplayMetrics().density);
  }
  public static final class Prepared {
@@ -186,7 +189,7 @@ public final class NativeReader extends View {
   }catch(Exception e){return null;}
  }
  private static class Note extends CharacterStyle {final String value;Note(String s){value=s;}public void updateDrawState(TextPaint p){p.setUnderlineText(true);}}
- public void style(float sp,int marginDp,float spacing,int pSpaceDp,int indDp,Typeface face,boolean tap){capture();android.content.SharedPreferences settings=getContext().getSharedPreferences("settings",0);scrolling=!DeviceProfile.eink(getContext())&&settings.getBoolean("reader_scroll",false);swipePaging=settings.getBoolean("reader_swipes",true);paint.setTextSize(DeviceProfile.sp(getContext(),sp));paint.setTypeface(face);margin=(int)(marginDp*getResources().getDisplayMetrics().density);line=spacing;boolean reformat=(paraSpaceDp!=pSpaceDp)||(indentDp!=indDp);paraSpaceDp=pSpaceDp;indentDp=indDp;taps=tap;if(reformat&&!rawHtml.isEmpty()){reformatAsync();}else{reflow();}}
+ public void style(float sp,int marginDp,float spacing,int pSpaceDp,int indDp,Typeface face,boolean tap){capture();android.content.SharedPreferences settings=getContext().getSharedPreferences("settings",0);scrolling=!DeviceProfile.eink(getContext())&&settings.getBoolean("reader_scroll",false);swipePaging=settings.getBoolean("reader_swipes",true);paint.setTextSize(DeviceProfile.sp(getContext(),sp));{float stroke=EinkStyle.readerStroke(getContext(),paint.getTextSize());paint.setStyle(stroke>0?Paint.Style.FILL_AND_STROKE:Paint.Style.FILL);paint.setStrokeWidth(stroke);}paint.setTypeface(face);margin=(int)(marginDp*getResources().getDisplayMetrics().density);line=spacing;boolean reformat=(paraSpaceDp!=pSpaceDp)||(indentDp!=indDp);paraSpaceDp=pSpaceDp;indentDp=indDp;taps=tap;if(reformat&&!rawHtml.isEmpty()){reformatAsync();}else{reflow();}}
  public void taps(boolean on){taps=on;}public int getPageCount(){return pages.size();}
  private int offset(){return layout==null||pages.isEmpty()?0:layout.getLineStart(scrolling?layout.getLineForVertical(scrollOffset):pages.get(page));}
  private void capture(){if(layout==null||pages.isEmpty())return;int off=offset(),p=0;int found=Collections.binarySearch(anchors,off);p=Math.max(0,found>=0?found:-found-2);pendingParagraph=p;int end=p+1<anchors.size()?anchors.get(p+1):text.length();pendingFraction=(float)(off-anchors.get(p))/Math.max(1,end-anchors.get(p));}
@@ -202,7 +205,9 @@ public final class NativeReader extends View {
   layout=StaticLayout.Builder.obtain(text,0,text.length(),paint,width).setIncludePad(true).setLineSpacing(0,line).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build();
   int p=Math.min(Math.max(0,pendingParagraph),anchors.size()-1),a=anchors.get(p),b=p+1<anchors.size()?anchors.get(p+1):text.length();int target=a+Math.round(pendingFraction*(b-a));int targetLine=layout.getLineForOffset(Math.min(text.length(),target));
   int[] top=new int[layout.getLineCount()+1],bottom=new int[layout.getLineCount()];for(int i=0;i<top.length;i++)top[i]=layout.getLineTop(i);for(int i=0;i<bottom.length;i++)bottom[i]=layout.getLineBottom(i);
-  pages.clear();for(int start:PageBreaks.split(top,bottom,height,targetLine))pages.add(start);
+  titleLayout=null;titleBand=0;
+  if(eink&&!scrolling&&!chapterTitle.isEmpty()){TextPaint tp=new TextPaint(paint);tp.setFakeBoldText(true);titleLayout=StaticLayout.Builder.obtain(chapterTitle,0,chapterTitle.length(),tp,width).setIncludePad(false).build();titleBand=Math.min(height/2,titleLayout.getHeight()+(int)(paraSpaceDp*getResources().getDisplayMetrics().density));}
+  pages.clear();for(int start:PageBreaks.split(top,bottom,height,height-titleBand,targetLine))pages.add(start);
   if(openAtEnd&&!pages.isEmpty()){page=pages.size()-1;openAtEnd=false;}
   else{page=pages.indexOf(targetLine);if(page<0)page=0;}
   if(scrolling)scrollOffset=Math.min(maxScroll(),layout.getLineTop(targetLine));
@@ -216,7 +221,7 @@ public final class NativeReader extends View {
   // 1. Top Header: Flush to the top edge (within 15dp header)
   float headerY=(int)(11.5f*getResources().getDisplayMetrics().density);
   statusPaint.setTextAlign(Paint.Align.LEFT);
-  if(!bookTitle.isEmpty()||!chapterTitle.isEmpty()){
+  if(headerHeight>0&&(!bookTitle.isEmpty()||!chapterTitle.isEmpty())){
    String lockPrefix=touchLocked?"[Khóa] ":"";
    String headerText=!notice.isEmpty()?notice:lockPrefix+(bookTitle.isEmpty()?chapterTitle:(chapterTitle.isEmpty()?bookTitle:bookTitle+" · "+chapterTitle));
    float textW=statusPaint.measureText(headerText);
@@ -230,16 +235,18 @@ public final class NativeReader extends View {
   }
 
   statusPaint.setStrokeWidth(getResources().getDisplayMetrics().density*0.65f);
-  c.drawLine(margin,textTop-1,getWidth()-margin,textTop-1,statusPaint);
+  if(headerHeight>0)c.drawLine(margin,textTop-1,getWidth()-margin,textTop-1,statusPaint);
   c.drawLine(margin,textBottom+1,getWidth()-margin,textBottom+1,statusPaint);
 
   // 2. Story Content strictly clipped inside textTop..textBottom
   int first=pages.get(page),end=page+1<pages.size()?pages.get(page+1):layout.getLineCount();
   int top=scrolling?scrollOffset:layout.getLineTop(first);
+  int band=!scrolling&&first==0&&titleLayout!=null?titleBand:0;
+  if(band>0){c.save();c.translate(margin,textTop);titleLayout.draw(c);c.restore();}
   c.save();
-  c.clipRect(margin,textTop,getWidth()-margin,
-      scrolling?textBottom:Math.min(textBottom, textTop + layout.getLineBottom(end-1) - top));
-  c.translate(margin,textTop-top);
+  c.clipRect(margin,textTop+band,getWidth()-margin,
+      scrolling?textBottom:Math.min(textBottom, textTop + band + layout.getLineBottom(end-1) - top));
+  c.translate(margin,textTop+band-top);
   layout.draw(c);
   c.restore();
 
@@ -251,7 +258,7 @@ public final class NativeReader extends View {
   c.drawText(pageStr,margin,footerY,statusPaint);
 
   statusPaint.setTextAlign(Paint.Align.CENTER);
-  String centerStatus=(touchLocked?"[Khóa] ":"")+(isSyncing?("⤓ "+syncPct+"%"):(syncPct>=100?"✓ Xong":"Ⅱ"));
+  String centerStatus=eink?(!notice.isEmpty()?notice:(touchLocked?"Khóa · ":"")+(isSyncing?("Tải "+syncPct+"%"):EinkStyle.deviceStatus(getContext()))):(touchLocked?"[Khóa] ":"")+(isSyncing?("⤓ "+syncPct+"%"):(syncPct>=100?"✓ Xong":""));
   String remaining=remainingChapterText();float room=Math.max(0,getWidth()-2*(margin+Math.max(statusPaint.measureText(pageStr),statusPaint.measureText(remaining))+8*getResources().getDisplayMetrics().density));centerStatus=android.text.TextUtils.ellipsize(centerStatus,statusPaint,room,android.text.TextUtils.TruncateAt.END).toString();c.drawText(centerStatus,getWidth()/2f,footerY,statusPaint);
 
   statusPaint.setTextAlign(Paint.Align.RIGHT);
