@@ -95,19 +95,15 @@ public final class EinkStyle {
    if(ic==null)return;
    ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
    ic.hide(WindowInsets.Type.statusBars()|WindowInsets.Type.navigationBars());
-   // A tap or a focus change brought the bars back for good on the S4 (owner photo): hide them again whenever they stay.
-   View decor=window.getDecorView();
-   if(barGuards.add(decor))decor.setOnApplyWindowInsetsListener((v,insets)->{
-    if(insets.isVisible(WindowInsets.Type.statusBars())||insets.isVisible(WindowInsets.Type.navigationBars())){barReturns++;v.post(()->{WindowInsetsController again=v.getWindowInsetsController();if(again!=null)again.hide(WindowInsets.Type.statusBars()|WindowInsets.Type.navigationBars());});}
-    return v.onApplyWindowInsets(insets);
-   });
+   // The S4 firmware ignored the behaviour set through the controller: each tap went to a system "nav_input_consumer"
+   // that only revealed the bars (owner: taps, the back button above all, sometimes lost). The sticky flag is honoured.
+   window.getDecorView().setSystemUiVisibility(STICKY);
   }else{
-   window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+   window.getDecorView().setSystemUiVisibility(STICKY);
   }
  }
 
- private static final java.util.Set<View> barGuards=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
- static int barReturns;
+ @SuppressWarnings("deprecation") static final int STICKY=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
  /** Square frame drawn inside a control, with this much room on each side so neighbours never share a line. */
  public static int frameGap(Context c){return Math.round(3*c.getResources().getDisplayMetrics().density);}
 
