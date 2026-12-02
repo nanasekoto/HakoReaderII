@@ -72,7 +72,8 @@ public final class EinkStyle {
   if(!watched.add(root))return;
   final int[] row={0};
   // At most two frames are dropped in a row, so a view that keeps changing itself can never stop the screen from drawing.
-  root.getViewTreeObserver().addOnPreDrawListener(()->{if(!applyTree(root)||row[0]>=2){row[0]=0;return true;}row[0]++;restyled++;return false;});
+  // A screen that changes its own layout right after laying out (page counts, hidden pager) is drawn once, when it has settled.
+  root.getViewTreeObserver().addOnPreDrawListener(()->{boolean stale=applyTree(root)|root.isLayoutRequested();if(!stale||row[0]>=2){row[0]=0;return true;}row[0]++;restyled++;return false;});
  }
  /** Frames skipped because the screen was not styled yet (tests read it). */
  static int restyled;
