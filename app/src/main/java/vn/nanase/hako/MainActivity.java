@@ -535,7 +535,7 @@ public class MainActivity extends Activity {
           titleView.setMaxLines(Integer.MAX_VALUE);
           titleView.setEllipsize(null);
           card.addView(titleView);
-          boolean framed=DeviceProfile.eink(MainActivity.this);if(framed)BookUi.lines(titleView,2);
+          boolean framed=DeviceProfile.eink(MainActivity.this);
 
           if (framed || !item.info.isEmpty()) {
             TextView infoView = new TextView(MainActivity.this);
@@ -545,9 +545,9 @@ public class MainActivity extends Activity {
             infoView.setMaxLines(1);
             infoView.setEllipsize(android.text.TextUtils.TruncateAt.END);
             infoView.setPadding(0, dp(2), 0, 0);
-            if(framed)BookUi.lines(infoView,1);
             card.addView(infoView);
           }
+          if(framed){EinkStyle.applyTree(card);BookUi.lines(titleView,2);if(card.getChildCount()>1)BookUi.lines((TextView)card.getChildAt(1),1);}
           return card;
         }
       });
@@ -691,7 +691,7 @@ public class MainActivity extends Activity {
 
         UiLibrarySnapshot.Summary summary=readyLibrary.summary(b);
         int newCount = summary.newCount;
-        boolean framed=DeviceProfile.eink(MainActivity.this);if(framed)BookUi.lines(titleView,2);
+        boolean framed=DeviceProfile.eink(MainActivity.this);
         TextView badge=null;
         if (shelf && newCount > 0) {
           badge = new TextView(MainActivity.this);
@@ -716,7 +716,6 @@ public class MainActivity extends Activity {
         subView.setEllipsize(null);
         subView.setPadding(0, dp(1), 0, 0);
         subView.setText((summary.missingImages>0?"Thiếu "+summary.missingImages+" ảnh · ":"")+summary.readLabel());
-        if(framed){BookUi.lines(subView,shelf?1:2);subView.setIncludeFontPadding(false);}
         if(shelf&&framed){
           // The new-chapter mark sits on the status line so the title keeps the full width.
           LinearLayout foot=new LinearLayout(MainActivity.this);foot.setGravity(Gravity.CENTER_VERTICAL);foot.setMinimumHeight(dp(24));
@@ -738,7 +737,8 @@ public class MainActivity extends Activity {
           card.addView(controls);
         }
 
-
+        // Style now rather than after the first layout, then pin the text heights.
+        if(framed){EinkStyle.applyTree(card);BookUi.lines(titleView,2);BookUi.lines(subView,shelf?1:2);}
         return card;
       }
     };
@@ -873,7 +873,7 @@ public class MainActivity extends Activity {
         meta.addView(subView,stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams unreadBadge=new LinearLayout.LayoutParams(-2,-2);unreadBadge.setMargins(dp(6),0,0,0);
         meta.addView(badge,unreadBadge);card.addView(meta);
-        if(DeviceProfile.eink(MainActivity.this)){BookUi.lines(titleView,2);BookUi.lines(subView,2);}
+        if(DeviceProfile.eink(MainActivity.this)){EinkStyle.applyTree(card);BookUi.lines(titleView,2);BookUi.lines(subView,2);}
 
         return card;
       }
@@ -2224,15 +2224,14 @@ public class MainActivity extends Activity {
         // Fixed frame: two title lines, two detail lines, both actions stacked at the right.
         card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(12),dp(3),dp(4),dp(3));
         LinearLayout words=new LinearLayout(MainActivity.this);words.setOrientation(1);
-        TextView name=BookUi.text(MainActivity.this,row.optString("title"),16,true);BookUi.lines(name,2);words.addView(name);
+        TextView name=BookUi.text(MainActivity.this,row.optString("title"),16,true);words.addView(name);
         LinearLayout detail=new LinearLayout(MainActivity.this);detail.setOrientation(1);
         String extra=joined(row.optString("status"),row.optString("updated_text"));
-        TextView chapter=BookUi.text(MainActivity.this,latest,14,false);BookUi.lines(chapter,extra.isEmpty()?2:1);detail.addView(chapter);
-        if(!extra.isEmpty()){TextView note=BookUi.text(MainActivity.this,extra,14,false);BookUi.lines(note,1);detail.addView(note);}
-        detail.setMinimumHeight(Math.round(chapter.getTextSize()*2.9f));words.addView(detail);
+        TextView chapter=BookUi.text(MainActivity.this,latest,14,false),note=extra.isEmpty()?null:BookUi.text(MainActivity.this,extra,14,false);detail.addView(chapter);if(note!=null)detail.addView(note);words.addView(detail);
         card.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout column=new LinearLayout(MainActivity.this);column.setOrientation(1);column.addView(favorite,new LinearLayout.LayoutParams(dp(48),dp(48)));column.addView(download,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout.LayoutParams beside=new LinearLayout.LayoutParams(dp(48),-2);beside.setMargins(dp(6),0,0,0);card.addView(column,beside);
+        EinkStyle.applyTree(card);BookUi.lines(name,2);BookUi.lines(chapter,note==null?2:1);if(note!=null)BookUi.lines(note,1);
       }else{
         card.setOrientation(1);card.setPadding(dp(16),dp(10),dp(16),dp(10));
         LinearLayout identity=new LinearLayout(MainActivity.this);

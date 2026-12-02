@@ -17,8 +17,14 @@ final class BookUi {
   t.setTypeface(Typeface.create("sans-serif",strong?Typeface.BOLD:Typeface.NORMAL));
   t.setPadding(0,dp(c,2),0,dp(c,2));t.setLineSpacing(dp(c,2),1f);return t;
  }
- /** A fixed number of lines whatever the text length, so every list frame has one size. */
- static void lines(TextView t,int count){t.setLines(count);t.setEllipsize(android.text.TextUtils.TruncateAt.END);}
+ /** Exactly this many lines of height whatever the text, so every list frame has one size. Call once the view has its
+  * parent and final text size: an ellipsized or short text otherwise measures a few pixels differently. */
+ static void lines(TextView t,int count){
+  t.setIncludeFontPadding(false);t.setPadding(t.getPaddingLeft(),0,t.getPaddingRight(),0);t.setLineSpacing(0,EinkStyle.UI_LINE);
+  t.setMaxLines(count);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  android.graphics.Paint.FontMetricsInt metrics=t.getPaint().getFontMetricsInt();int line=metrics.descent-metrics.ascent;
+  t.getLayoutParams().height=count*(line+Math.round(line*(EinkStyle.UI_LINE-1)));
+ }
  static void gap(LinearLayout parent,int size){View v=new View(parent.getContext());parent.addView(v,new LinearLayout.LayoutParams(1,dp(parent.getContext(),size)));}
  static void divider(LinearLayout parent){Context c=parent.getContext();View line=new View(c);line.setBackgroundColor(DeviceProfile.eink(c)?Color.BLACK:Color.rgb(226,230,231));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,1);lp.setMargins(0,dp(c,10),0,dp(c,10));parent.addView(line,lp);}
  static Flow flow(Context c){return new Flow(c,dp(c,8),dp(c,6));}
