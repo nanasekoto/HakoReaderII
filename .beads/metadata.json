@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "hakoapp",
+  "project_id": "013e74a3-45b6-471d-8763-79f8cb591bd7"
+}
