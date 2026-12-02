@@ -45,6 +45,7 @@ public class ProbeActivity extends Activity {
     boolean ghost;
     /** 0 = unlocked, 1 = lock A (vendor status bar lock), 2 = lock B (re-hide bars only). */
     int lockMode;
+    long lastRehide;
     Boolean panelLockBefore;
     String lastResult = "Chưa thử";
     LinearLayout root;
@@ -80,7 +81,9 @@ public class ProbeActivity extends Activity {
 
         setContentView(root);
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
-            if (lockMode != 0 && Build.VERSION.SDK_INT >= 30 && in.isVisible(WindowInsets.Type.statusBars())) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (lockMode != 0 && Build.VERSION.SDK_INT >= 30 && in.isVisible(WindowInsets.Type.statusBars()) && now - lastRehide > 500) {
+                lastRehide = now;
                 Log.i(TAG, "lock: system bar appeared while locked, hiding again");
                 main.post(this::applyImmersive);
             }
@@ -360,7 +363,9 @@ public class ProbeActivity extends Activity {
                 + "Mở sớm: giữ Âm lượng lên khoảng 1 giây. Hết 60 giây tự mở.", 13));
         String panel;
         try { panel = String.valueOf(vendorCall("isStatusbarPanelLock", new Class<?>[]{})); } catch (Throwable e) { panel = "không đọc được"; }
-        box.addView(label("Khóa thanh của hãng hiện tại: " + panel, 12));
+        boolean canWrite = android.provider.Settings.System.canWrite(this);
+        box.addView(label("Quyền sửa cài đặt hệ thống: " + (canWrite ? "ĐÃ CÓ" : "CHƯA CÓ (Khóa A cần quyền này)") + " · Khóa thanh của hãng hiện tại: " + panel, 12));
+        if (!canWrite) box.addView(button("Cấp quyền sửa cài đặt hệ thống", v -> startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName())))), new LinearLayout.LayoutParams(-1, px(48)));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, px(48));
         box.addView(button("Khóa A: toàn màn + khóa thanh của hãng", v -> lock(1)), bp);
         box.addView(button("Khóa B: toàn màn + tự ẩn lại thanh", v -> lock(2)), bp);

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Needed by the vendor status bar lock (ENoteSetting.setStatusbarPanelLock); granted by the user in system settings. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <application
         android:allowBackup="false"
         android:label="Đo màn S4"
