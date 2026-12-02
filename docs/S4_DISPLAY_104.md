@@ -26,7 +26,7 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 
 Ảnh `screencap` không cho thấy bóng mờ, độ nhạt và chữ nhỏ trên panel; vòng này dựa trên ảnh chụp bằng điện thoại.
 
-- Tên màn bị ô giờ/pin chiếm chỗ: ở Vừa đọc, Tủ sách, Yêu thích, chi tiết, mục lục, tiêu đề chỉ còn nút làm mới màn; giờ · pin chuyển sang bên phải dòng đếm cuối màn. Màn chính "HAKO POCKET" một dòng.
+- Tên màn bị ô giờ/pin chiếm chỗ: ở Vừa đọc, Tủ sách, Yêu thích, chi tiết, mục lục, tiêu đề chỉ còn nút làm mới màn; giờ · pin chuyển sang bên phải dòng đếm cuối màn. Màn chính "HAKO POCKET" một dòng; giờ · pin nằm cạnh nút Nguồn.
 - Nút làm mới màn có icon riêng (khung nửa đen), không trùng mũi tên vòng của "Cập nhật"/làm mới danh sách.
 - Chữ trên S4 tối thiểu 14sp ở mọi màn; dòng cuối trình đọc 14sp.
 - Mọi icon nét 2px; chừa 4dp mép trên, 2dp mép dưới vì viền máy che mép màn.

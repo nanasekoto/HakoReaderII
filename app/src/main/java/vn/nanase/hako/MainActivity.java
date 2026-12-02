@@ -370,8 +370,8 @@ public class MainActivity extends Activity {
     reloadLibrary(false,null);
     LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);
     boolean einkHome=DeviceProfile.eink(this);TextView appName=text("HAKO POCKET",einkHome?18:20);if(einkHome)appName.setSingleLine(true);heading.addView(appName,new LinearLayout.LayoutParams(0,-2,1));
-    Button report=button("Báo cáo",this::reportDialog);report.setTextSize(einkHome?14:13);report.setPadding(dp(4),0,dp(4),0);report.setContentDescription("Gửi báo cáo");heading.addView(report,new LinearLayout.LayoutParams(dp(einkHome?72:82),dp(48)));addDeviceStatus(heading);root.addView(heading);
-    Button sourceBadge=button(sourceLabel(),this::connectionSettings);homeSourceBadge=sourceBadge;sourceBadge.setTextSize(12);sourceBadge.setSingleLine(true);sourceBadge.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(sourceBadge,new LinearLayout.LayoutParams(-1,dp(48)));
+    Button report=button("Báo cáo",this::reportDialog);report.setTextSize(einkHome?14:13);report.setPadding(dp(4),0,dp(4),0);report.setContentDescription("Gửi báo cáo");heading.addView(report,new LinearLayout.LayoutParams(dp(einkHome?72:82),dp(48)));addDeviceStatus(heading,false);root.addView(heading);
+    Button sourceBadge=button(sourceLabel(),this::connectionSettings);homeSourceBadge=sourceBadge;sourceBadge.setTextSize(12);sourceBadge.setSingleLine(true);sourceBadge.setEllipsize(android.text.TextUtils.TruncateAt.END);if(einkHome){LinearLayout sourceRow=new LinearLayout(this);sourceRow.setGravity(Gravity.CENTER_VERTICAL);sourceRow.addView(sourceBadge,new LinearLayout.LayoutParams(0,dp(48),1));sourceRow.addView(EinkStyle.statusText(this),new LinearLayout.LayoutParams(-2,-2));root.addView(sourceRow,new LinearLayout.LayoutParams(-1,dp(48)));}else root.addView(sourceBadge,new LinearLayout.LayoutParams(-1,dp(48)));
     homeSyncState=text(ServerBridge.visibleStatus(this),12);
     // Reserve two measured lines, including font padding and the user's font scale.
     homeSyncState.setLines(2);
