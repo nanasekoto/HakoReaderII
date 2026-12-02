@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed by the vendor status bar lock (ENoteSetting.setStatusbarPanelLock); granted by the user in system settings. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Vendor lock writes a secure setting; can only be granted once over adb (pm grant). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- Normal permission: lets the app collapse the notification shade while touch is locked. -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <application
         android:allowBackup="false"
         android:label="Đo màn S4"

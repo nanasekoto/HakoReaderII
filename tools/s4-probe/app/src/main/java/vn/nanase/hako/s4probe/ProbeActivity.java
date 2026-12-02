@@ -368,7 +368,7 @@ public class ProbeActivity extends Activity {
         if (!canWrite) box.addView(button("Cấp quyền sửa cài đặt hệ thống", v -> startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName())))), new LinearLayout.LayoutParams(-1, px(48)));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, px(48));
         box.addView(button("Khóa A: toàn màn + khóa thanh của hãng", v -> lock(1)), bp);
-        box.addView(button("Khóa B: toàn màn + tự ẩn lại thanh", v -> lock(2)), bp);
+        box.addView(button("Khóa B: toàn màn + tự đóng bảng thông báo", v -> lock(2)), bp);
         box.addView(button(immersive ? "Hiện lại thanh hệ thống" : "Chỉ ẩn thanh (không khóa)", v -> { immersive = !immersive; applyImmersive(); show(); }), bp);
         TextView result = label("Kết quả: " + lastResult, 12);
         box.addView(result);
@@ -417,6 +417,16 @@ public class ProbeActivity extends Activity {
         show();
     }
 
+    /** Lock B: close the shade the moment it opens. */
+    void collapseShade() {
+        StringBuilder r = new StringBuilder("collapse:");
+        try { sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)); r.append(" close-dialogs ok;"); }
+        catch (Throwable e) { r.append(" close-dialogs ").append(e.getClass().getSimpleName()).append(';'); }
+        try { Object sb = getSystemService("statusbar"); sb.getClass().getMethod("collapsePanels").invoke(sb); r.append(" collapsePanels ok"); }
+        catch (Throwable e) { Throwable c = e.getCause() != null ? e.getCause() : e; r.append(" collapsePanels ").append(c); }
+        Log.i(TAG, "lock " + r);
+    }
+
     void applyImmersive() {
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(!immersive);
@@ -437,7 +447,7 @@ public class ProbeActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && immersive) applyImmersive();
-        if (!hasFocus && lockMode != 0) Log.i(TAG, "lock: window lost focus while locked (shade or another window opened)");
+        if (!hasFocus && lockMode != 0) { Log.i(TAG, "lock: window lost focus while locked (shade or another window opened)"); if (lockMode == 2) collapseShade(); }
     }
 
     /** Never leave the vendor status bar lock on when the probe is not in front. */
