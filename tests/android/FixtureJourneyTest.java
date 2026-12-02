@@ -124,6 +124,10 @@ public final class FixtureJourneyTest extends Instrumentation {
    call("library",new Class<?>[]{});waitForIdleSync();SystemClock.sleep(800);
    {final TextView words=(TextView)field("status");String[] was={""};runOnMainSync(()->{was[0]=String.valueOf(words.getText());words.setText("");});check(tagged(root(),"status_bar")==0,"Empty status strip takes no room");
     runOnMainSync(()->words.setText("Đang tải"));check(tagged(root(),"status_bar")==1,"Status strip comes back when it has words");runOnMainSync(()->words.setText(was[0]));}
+   // S4 dialogs: the button bar keeps its identity (and with it the frame background) after the e-ink scroll swap.
+   {call("searchDialog",new Class<?>[]{});waitFor(EinkStyle::ownDialogShowing);waitForIdleSync();java.lang.reflect.Field open=EinkStyle.class.getDeclaredField("dialogs");open.setAccessible(true);
+    int bar=context.getResources().getIdentifier("buttonPanel","id","android");boolean found=false;for(Object d:(java.util.Set<?>)open.get(null))if(((View)d).isAttachedToWindow()&&((View)d).findViewById(bar)!=null)found=true;
+    check(found,"S4 dialog button bar survives the scroll swap");sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);waitFor(()->!EinkStyle.ownDialogShowing());}
    call("bookList",new Class<?>[]{boolean.class},true);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);
    final View refresh=described(root(),"Làm mới màn");check(refresh!=null,"Header has the screen refresh button");
    final ViewGroup decor=(ViewGroup)root();runOnMainSync(refresh::performClick);final View cover=decor.findViewWithTag(EinkStyle.FLASH_TAG);

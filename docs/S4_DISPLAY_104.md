@@ -50,6 +50,12 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 - Đo trên S4 (bản 145): màn chính và trình đọc để yên 20s vẽ 0 khung; lật trang bằng phím 1 khung, ~26ms; hết chương phím tự sang chương sau; mở app ~1,4s.
 - Nhãn đồng bộ không còn đếm giây trên S4 và chỉ đổi khi chữ đổi. Danh sách tập/chương có dòng trang như tủ sách; ký hiệu "(↓✓)" thay bằng "· chưa tải" khi chưa tải. Lưới màn chính không nằm trong khung cuộn khi cỡ chữ hệ thống thường, nên giãn kín. Dải báo trạng thái dưới đáy (đang tải, đã xong) ẩn khi trống, hiện lại khi có chữ; chủ sở hữu chấp nhận nội dung nhích lên xuống khi dải hiện.
 
+## Rà các màn còn lại
+
+- Hộp thoại mất viền hai bên và viền dưới: ROM S4 vẽ khung bằng nền của từng phần, còn app thay khung cuộn bằng `EinkScrollView` mà không chép nền và id. Đã chép cả hai.
+- Ô chọn/radio cao khoảng 32dp: đặt tối thiểu 48dp.
+- Đo tiêu tốn khi để yên (bản 145, cắm USB): 0 tick CPU trong 60s ở màn trước và khi chạy nền; không wakelock, không alarm; tác vụ tải chỉ chạy khi sạc. Mở app lạnh tốn khoảng 7s CPU trong 5s đầu rồi dừng. Chưa đo dòng pin thật.
+
 ## Kiểm chứng
 
 - JVM: `PageBreaks` trang đầu ngắn hơn, mốc vẫn là ranh giới trang, dòng quá cao không lặp vô hạn.

@@ -53,6 +53,8 @@ public final class EinkStyle {
    if(color!=Color.BLACK&&color!=Color.WHITE){t.setTextColor(isLight(color)?Color.WHITE:Color.BLACK);changed=true;}
    if(t.getMaxLines()!=1&&t.getLineSpacingMultiplier()==1f&&t.getLineSpacingExtra()==0f){t.setLineSpacing(0,UI_LINE);changed=true;}
   }
+  // Tick boxes and radio rows were about 32dp high on the panel: give every one a full finger target.
+  if(view instanceof android.widget.CompoundButton){android.widget.CompoundButton b=(android.widget.CompoundButton)view;int touch=Math.round(48*b.getResources().getDisplayMetrics().density);if(b.getMinHeight()<touch){b.setMinHeight(touch);changed=true;}}
   if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int n=0;n<g.getChildCount();n++)changed|=applyTree(g.getChildAt(n));}
   return changed;
  }
