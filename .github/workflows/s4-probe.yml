@@ -1,0 +1,38 @@
+name: S4 screen probe APK
+# Throwaway measurement tool (tools/s4-probe). Builds only on spike branches;
+# does not touch the Hako Pocket build, signing or tests.
+on:
+  push:
+    branches: ['spike/**']
+    paths: ['tools/s4-probe/**', '.github/workflows/s4-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '9.3.1'
+      - name: Install build SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Assemble probe APK
+        working-directory: tools/s4-probe
+        run: |
+          mkdir -p app/src/main/assets
+          cp ../../app/src/main/assets/Tinos.ttf ../../app/src/main/assets/LiberationSans.ttf app/src/main/assets/
+          gradle --no-daemon assembleDebug --stacktrace
+          mkdir -p ../../build/probe
+          cp app/build/outputs/apk/debug/app-debug.apk ../../build/probe/S4-probe.apk
+          cd ../../build/probe && sha256sum *.apk > SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S4-probe-${{ github.run_number }}
+          path: build/probe/
