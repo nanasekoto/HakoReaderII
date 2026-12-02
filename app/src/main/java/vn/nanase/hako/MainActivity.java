@@ -718,7 +718,7 @@ public class MainActivity extends Activity {
         subView.setText((summary.missingImages>0?"Thiếu "+summary.missingImages+" ảnh · ":"")+summary.readLabel());
         if(shelf&&framed){
           // The new-chapter mark sits on the status line so the title keeps the full width.
-          LinearLayout foot=new LinearLayout(MainActivity.this);foot.setGravity(Gravity.CENTER_VERTICAL);foot.setMinimumHeight(dp(24));
+          LinearLayout foot=new LinearLayout(MainActivity.this);foot.setGravity(Gravity.CENTER_VERTICAL);
           foot.addView(subView,new LinearLayout.LayoutParams(0,-2,1));
           if(badge!=null){LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(-2,-2);mark.setMargins(dp(6),0,0,0);foot.addView(badge,mark);}
           card.addView(foot);
@@ -738,7 +738,7 @@ public class MainActivity extends Activity {
         }
 
         // Style now rather than after the first layout, then pin the text heights.
-        if(framed){EinkStyle.applyTree(card);BookUi.lines(titleView,2);BookUi.lines(subView,shelf?1:2);}
+        if(framed){if(shelf)card.setPadding(dp(8),dp(1),dp(8),dp(1));EinkStyle.applyTree(card);BookUi.lines(titleView,2);BookUi.lines(subView,shelf?1:2);}
         return card;
       }
     };

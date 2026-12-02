@@ -60,6 +60,7 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 
 - Thông tin truyện: tên, số chương, tình trạng, loại, ngày cập nhật, tác giả, họa sĩ, nhóm dịch, đánh giá, lượt xem, số từ, tag, rồi giới thiệu ngay trang đầu. Giới thiệu dài nối sang trang sau bằng phím cứng hoặc hai nút "← Trang trước" / "Trang sau →". "Đọc ngay / Yêu thích / Mục lục / Tải chữ" ghim ở đáy, không đổi vị trí giữa các trang.
 - Danh sách truyện: mọi khung cao bằng nhau; tên đúng 2 dòng (dài hơn kết thúc bằng "…", mở truyện thấy đủ). Tủ sách đưa "+N mới" xuống dòng trạng thái. Mới cập nhật/Tìm kiếm xếp ♡ và ↓ chồng nhau bên phải, phần chữ còn lại cho chương mới nhất, trạng thái và ngày.
+- Giới thiệu ngắn cũng bắt đầu ngay dưới tiêu đề và ngắt theo dòng, không bị đẩy cả đoạn sang trang sau.
 - Danh sách tập/chương và giao diện điện thoại không đổi.
 
 ## Kiểm chứng
