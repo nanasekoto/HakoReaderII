@@ -9,7 +9,7 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 | Mức xám (32 bậc) | 1–12 ra đen, 28–32 ra trắng, 13–27 phân biệt được | Chữ chỉ đen hoặc trắng; nền nhấn duy nhất `#CECECE` (bậc 26) |
 | Chữ đọc 22sp | Không khử răng cưa; viền 0,5px đọc dễ nhất, 0,3px nét nhất | `FILL_AND_STROKE` 0,5px (Vừa, mặc định) hoặc 0,3px (Mảnh), chỉ từ 20sp |
 | Chữ giao diện | Không khử răng cưa, 14sp | Cỡ nền 14sp |
-| Nét kẻ | Không khử răng cưa; ngang/tròn/bo 1px, chéo 2px | Icon có nét chéo 2px, còn lại 1px |
+| Nét kẻ | Không khử răng cưa; ngang/tròn/bo 1px, chéo 2px | Khung, đường kẻ 1px; mọi icon 2px (icon 1px trông xám trên màn thật, ảnh chủ sở hữu) |
 | Toàn màn | `WindowInsetsController` cho 480×800 (+52px) | App ẩn thanh hệ thống; vuốt mép mới hiện tạm |
 | Làm mới màn | Lệnh hãng không xóa bóng; khung đen 250ms rồi trắng 250ms xóa được | Nút làm mới = khung đen → trắng, chặn chạm 500ms |
 | Khóa thanh hệ thống | Lệnh khóa của hãng không cho app dùng; `collapsePanels()` đóng trong ~10ms | Khi khóa cảm ứng: kéo thanh xuống thì đóng ngay; có thể còn chớp |
@@ -21,6 +21,16 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 - **Trình đọc (bố cục A):** bỏ dòng đầu; tên chương in đậm ở đầu trang đầu của chương. Dòng cuối: trang bên trái, giữa là "15:23 · 87%" (thêm "Khóa · " khi khóa, "Tải N%" khi đang tải, thông báo khi có), phải là số chương còn lại. Ngắt trang trang đầu tính phần tên chương nhưng vẫn giữ mốc vị trí đã lưu.
 - **Tự làm mới màn** sau 5/10/20 trang (mặc định 10, có thể tắt); menu đọc có "Làm mới màn". Cài đặt đọc thêm "Độ đậm chữ đọc: Vừa/Mảnh".
 - **Rà soát:** bảng cài đặt chỉ còn nút quay lại ở đầu; ẩn Trước/Sau khi chỉ một trang; thanh công cụ đọc có chữ dưới icon; menu đọc có tiêu đề; "Mới cập nhật" có icon riêng.
+
+## Sửa sau ảnh chụp màn thật (vòng 2)
+
+Ảnh `screencap` không cho thấy bóng mờ, độ nhạt và chữ nhỏ trên panel; vòng này dựa trên ảnh chụp bằng điện thoại.
+
+- Tên màn bị ô giờ/pin chiếm chỗ: ở Vừa đọc, Tủ sách, Yêu thích, chi tiết, mục lục, tiêu đề chỉ còn nút làm mới màn; giờ · pin chuyển sang bên phải dòng đếm cuối màn. Màn chính "HAKO POCKET" một dòng.
+- Nút làm mới màn có icon riêng (khung nửa đen), không trùng mũi tên vòng của "Cập nhật"/làm mới danh sách.
+- Chữ trên S4 tối thiểu 14sp ở mọi màn; dòng cuối trình đọc 14sp.
+- Mọi icon nét 2px; chừa 4dp mép trên, 2dp mép dưới vì viền máy che mép màn.
+- Lưới màn chính giãn kín màn. Hai thanh công cụ đọc có chữ dưới icon và đường viền đen ngăn với chữ truyện.
 
 ## Kiểm chứng
 

@@ -55,8 +55,8 @@ public final class NativeReader extends View {
   float sp10=12f*getResources().getDisplayMetrics().scaledDensity;statusPaint.setTextSize(sp10);
   eink=DeviceProfile.eink(c);
   headerHeight=eink?0:(int)(16*getResources().getDisplayMetrics().density);
-  if(eink){paint.setAntiAlias(false);paint.setSubpixelText(false);statusPaint.setAntiAlias(false);statusPaint.setColor(Color.BLACK);}
-  footerHeight=(int)(16*getResources().getDisplayMetrics().density);
+  if(eink){paint.setAntiAlias(false);paint.setSubpixelText(false);statusPaint.setAntiAlias(false);statusPaint.setColor(Color.BLACK);statusPaint.setTextSize(EinkStyle.MIN_TEXT_SP*getResources().getDisplayMetrics().scaledDensity);}
+  footerHeight=(int)((eink?20:16)*getResources().getDisplayMetrics().density);
  }
  public static final class Prepared {
   final String html;final SpannableStringBuilder text;final ArrayList<Integer> anchors;final int para,indent;
@@ -251,7 +251,7 @@ public final class NativeReader extends View {
   c.restore();
 
   // 3. Bottom Footer: Flush to the bottom edge (within 15dp footer)
-  float footerY=getHeight()-(int)(3.5f*getResources().getDisplayMetrics().density);
+  float footerY=getHeight()-(int)((eink?4f:3.5f)*getResources().getDisplayMetrics().density);
 
   statusPaint.setTextAlign(Paint.Align.LEFT);
   String pageStr=(page+1)+" / "+pages.size();

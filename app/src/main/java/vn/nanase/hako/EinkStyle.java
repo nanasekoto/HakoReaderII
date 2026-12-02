@@ -28,8 +28,10 @@ public final class EinkStyle {
  public static final int MARK=0xFFCECECE;
  public static final String STATUS_TAG="device_status",FLASH_TAG="eink_flash";
  public static final int FLASH_PHASE_MS=250;
- /** Icon kinds drawn with diagonal strokes; those read best at 2px on the panel, the rest at 1px. */
- private static final java.util.Set<Integer> DIAGONAL_ICONS=new java.util.HashSet<>(java.util.Arrays.asList(4,5,8,10,12,17,18,21));
+ /** Smallest text the panel shows cleanly (measured B14); anything smaller turns faint. */
+ public static final int MIN_TEXT_SP=14;
+ /** Icon for the screen refresh: unlike any other icon, so it is never mistaken for "update". */
+ public static final int REFRESH_ICON=25;
 
  /** Text without anti-aliasing and only black or white ink. Safe to call repeatedly. */
  public static void apply(View view){
@@ -41,6 +43,8 @@ public final class EinkStyle {
    TextView t=(TextView)view;
    if(t.getPaint().isAntiAlias())t.getPaint().setAntiAlias(false);
    if(t.getPaint().isSubpixelText())t.getPaint().setSubpixelText(false);
+   float min=MIN_TEXT_SP*t.getResources().getDisplayMetrics().scaledDensity;
+   if(t.getTextSize()<min-.5f)t.setTextSize(MIN_TEXT_SP);
    int color=t.getCurrentTextColor();
    if(color!=Color.BLACK&&color!=Color.WHITE)t.setTextColor(isLight(color)?Color.WHITE:Color.BLACK);
   }
@@ -57,13 +61,16 @@ public final class EinkStyle {
  }
 
  public static float iconStroke(Context c,int kind,float scale){
-  float px=DIAGONAL_ICONS.contains(kind)?2f:1f;
-  return px/Math.max(.01f,scale);
+  // 1px looked best for lone lines, but inside a 24px icon it reads as gray on the panel (owner photos, 2026-12-02): every icon 2px.
+  return 2f/Math.max(.01f,scale);
  }
 
  /** Whole screen for the app; the system bars only return on an edge swipe. */
  public static void immersive(Window window){
   if(window==null||!DeviceProfile.eink(window.getContext()))return;
+  // The bezel hides the outermost pixel rows: keep a small edge so frames and the first text line are whole.
+  View content=window.findViewById(android.R.id.content);
+  if(content!=null){float d=window.getContext().getResources().getDisplayMetrics().density;int top=Math.round(4*d),bottom=Math.round(2*d);if(content.getPaddingTop()!=top||content.getPaddingBottom()!=bottom)content.setPadding(0,top,0,bottom);}
   if(Build.VERSION.SDK_INT>=30){
    window.setDecorFitsSystemWindows(false);
    WindowInsetsController ic=window.getInsetsController();
@@ -83,15 +90,19 @@ public final class EinkStyle {
   return time+" · "+(level<0?"?":(level*100/Math.max(1,scale)))+"%";
  }
 
- /** Time, battery and the screen refresh button, placed inside an existing header row. Null on the phone. */
- public static View statusCell(Activity a,Runnable refresh){
+ /** Time and battery as one line of text, tagged so tests and screens find it. */
+ public static TextView statusText(Context c){
+  TextView text=new TextView(c);text.setTag(STATUS_TAG);text.setText(deviceStatus(c));text.setTextSize(MIN_TEXT_SP);text.setTextColor(Color.BLACK);text.setSingleLine(true);
+  int pad=Math.round(4*c.getResources().getDisplayMetrics().density);text.setPadding(pad,0,pad,0);
+  return text;
+ }
+ /** Screen refresh button, with time and battery beside it only where the header has room. Null on the phone. */
+ public static View statusCell(Activity a,Runnable refresh,boolean withText){
   if(!DeviceProfile.eink(a))return null;
   LinearLayout cell=new LinearLayout(a);cell.setGravity(Gravity.CENTER_VERTICAL);
-  TextView text=new TextView(a);text.setTag(STATUS_TAG);text.setText(deviceStatus(a));text.setTextSize(14);text.setTextColor(Color.BLACK);text.setSingleLine(true);
-  int pad=Math.round(4*a.getResources().getDisplayMetrics().density);text.setPadding(pad,0,pad,0);
-  cell.addView(text,new LinearLayout.LayoutParams(-2,-2));
+  if(withText)cell.addView(statusText(a),new LinearLayout.LayoutParams(-2,-2));
   int size=Math.round(48*a.getResources().getDisplayMetrics().density);
-  cell.addView(new IconButton(a,8,"Làm mới màn",refresh!=null?refresh:()->flash(a)),new LinearLayout.LayoutParams(size,size));
+  cell.addView(new IconButton(a,REFRESH_ICON,"Làm mới màn",refresh!=null?refresh:()->flash(a)),new LinearLayout.LayoutParams(size,size));
   return cell;
  }
 

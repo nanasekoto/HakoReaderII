@@ -238,7 +238,8 @@ public class MainActivity extends Activity {
   /** S4: every eink_refresh_pages page turns (default 10, 0 = off) clear ghosting with one flash. */
   void pageTurned(){if(!DeviceProfile.eink(this))return;int every=prefs.getInt("eink_refresh_pages",10);if(every<=0){refreshTurns=0;return;}if(++refreshTurns>=every){refreshTurns=0;EinkStyle.flash(this);}}
   /** S4: time, battery and refresh go into the header row right after its title; nothing on the phone. */
-  private void addDeviceStatus(LinearLayout header){View cell=EinkStyle.statusCell(this,()->EinkStyle.flash(this));if(cell==null)return;int at=header.getChildCount();for(int n=0;n<header.getChildCount();n++){ViewGroup.LayoutParams lp=header.getChildAt(n).getLayoutParams();if(lp instanceof LinearLayout.LayoutParams&&((LinearLayout.LayoutParams)lp).weight>0){at=n+1;break;}}header.addView(cell,at,new LinearLayout.LayoutParams(-2,-2));}
+  private void addDeviceStatus(LinearLayout header){addDeviceStatus(header,true);}
+  private void addDeviceStatus(LinearLayout header,boolean withText){View cell=EinkStyle.statusCell(this,()->EinkStyle.flash(this),withText);if(cell==null)return;int at=header.getChildCount();for(int n=0;n<header.getChildCount();n++){ViewGroup.LayoutParams lp=header.getChildAt(n).getLayoutParams();if(lp instanceof LinearLayout.LayoutParams&&((LinearLayout.LayoutParams)lp).weight>0){at=n+1;break;}}header.addView(cell,at,new LinearLayout.LayoutParams(-2,-2));}
   private int dp(int x) {
     return (int) (getResources().getDisplayMetrics().density * x + .5f);
   }
@@ -368,8 +369,8 @@ public class MainActivity extends Activity {
     leaveReader();reset();bookId="";chapterId="";
     reloadLibrary(false,null);
     LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);
-    heading.addView(text("HAKO POCKET",20),new LinearLayout.LayoutParams(0,-2,1));
-    Button report=button("Báo cáo",this::reportDialog);report.setTextSize(13);report.setPadding(dp(4),0,dp(4),0);report.setContentDescription("Gửi báo cáo");heading.addView(report,new LinearLayout.LayoutParams(dp(82),dp(48)));addDeviceStatus(heading);root.addView(heading);
+    boolean einkHome=DeviceProfile.eink(this);TextView appName=text("HAKO POCKET",einkHome?18:20);if(einkHome)appName.setSingleLine(true);heading.addView(appName,new LinearLayout.LayoutParams(0,-2,1));
+    Button report=button("Báo cáo",this::reportDialog);report.setTextSize(einkHome?14:13);report.setPadding(dp(4),0,dp(4),0);report.setContentDescription("Gửi báo cáo");heading.addView(report,new LinearLayout.LayoutParams(dp(einkHome?72:82),dp(48)));addDeviceStatus(heading);root.addView(heading);
     Button sourceBadge=button(sourceLabel(),this::connectionSettings);homeSourceBadge=sourceBadge;sourceBadge.setTextSize(12);sourceBadge.setSingleLine(true);sourceBadge.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(sourceBadge,new LinearLayout.LayoutParams(-1,dp(48)));
     homeSyncState=text(ServerBridge.visibleStatus(this),12);
     // Reserve two measured lines, including font padding and the user's font scale.
@@ -440,9 +441,9 @@ public class MainActivity extends Activity {
         lpCell.setMargins(dp(3),dp(3),dp(3),dp(3));
         line.addView(cell,lpCell);
       }
-      float scale=getResources().getConfiguration().fontScale;int rowDp=DeviceProfile.eink(this)?(scale<=1.05f?84:(int)Math.ceil(60+40*scale)):104;line.setMinimumHeight(dp(rowDp));grid.addView(line,new LinearLayout.LayoutParams(-1,-2));
+      float scale=getResources().getConfiguration().fontScale;int rowDp=DeviceProfile.eink(this)?(scale<=1.05f?84:(int)Math.ceil(60+40*scale)):104;line.setMinimumHeight(dp(rowDp));grid.addView(line,DeviceProfile.eink(this)?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(-1,-2));
     }
-    ScrollView homeScroll=profileScroll();homeScroll.setFillViewport(false);homeScroll.addView(grid);currentScroll=homeScroll;root.addView(homeScroll,new LinearLayout.LayoutParams(-1,0,1f));
+    ScrollView homeScroll=profileScroll();homeScroll.setFillViewport(DeviceProfile.eink(this));homeScroll.addView(grid);currentScroll=homeScroll;root.addView(homeScroll,new LinearLayout.LayoutParams(-1,0,1f));
     Store.Book last=displayBook(prefs.getString("lastBook",""));
     TextView summary=text(last==null?"Chọn truyện để đọc · Đồng bộ trước khi tắt Wi-Fi":"Đọc tiếp: "+last.title,15);homeSummary=summary;summary.setVisibility(View.GONE);summary.setMaxLines(2);summary.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(summary,new LinearLayout.LayoutParams(-1,-2));
     status();
@@ -608,7 +609,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams lpMore = new LinearLayout.LayoutParams(-2, dp(30));
     lpMore.setMargins(dp(4), 0, 0, 0);
     header.addView(btnMore, lpMore);
-    addDeviceStatus(header);topBar.addView(header);
+    addDeviceStatus(header,false);topBar.addView(header);
 
     syncStatus.setText(libraryMetadataText(libraryListMode,libraryBooks(libraryListMode).size()));
     libraryMetadata=syncStatus;
@@ -727,7 +728,7 @@ public class MainActivity extends Activity {
     addLibraryPageCounter(list);
 
   }
-  private void addLibraryPageCounter(PagedBookList list){if(!DeviceProfile.eink(this))return;TextView count=BookUi.text(this,"",12,false);count.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);count.setPadding(dp(8),0,dp(10),0);count.setSingleLine(true);count.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(count,new LinearLayout.LayoutParams(-1,dp(22)));libraryCounter=count;counterList=list;counterNote=SystemClock.elapsedRealtime()<libraryActionUntil&&!libraryActionText.isEmpty()?libraryActionText:"";list.onPageChanged(this::updateCounter);}
+  private void addLibraryPageCounter(PagedBookList list){if(!DeviceProfile.eink(this))return;TextView count=BookUi.text(this,"",EinkStyle.MIN_TEXT_SP,false);count.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);count.setPadding(dp(8),0,dp(4),0);count.setSingleLine(true);count.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout counterRow=new LinearLayout(this);counterRow.setGravity(Gravity.CENTER_VERTICAL);counterRow.addView(count,new LinearLayout.LayoutParams(0,-2,1));TextView clock=EinkStyle.statusText(this);clock.setPadding(dp(4),0,dp(10),0);counterRow.addView(clock,new LinearLayout.LayoutParams(-2,-2));root.addView(counterRow,new LinearLayout.LayoutParams(-1,dp(26)));libraryCounter=count;counterList=list;counterNote=SystemClock.elapsedRealtime()<libraryActionUntil&&!libraryActionText.isEmpty()?libraryActionText:"";list.onPageChanged(this::updateCounter);}
   private TextView libraryCounter;private PagedBookList counterList;private String counterNote="";
   /** S4 list footer: page range first, then any running action, in one fixed-height line. */
   private void updateCounter(){if(libraryCounter==null||counterList==null)return;String label=counterList.pageLabel()+(counterNote.isEmpty()?"":" · "+counterNote);if(!label.contentEquals(libraryCounter.getText()))libraryCounter.setText(label);}
@@ -753,7 +754,7 @@ public class MainActivity extends Activity {
     header.addView(headerTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
     header.addView(new IconButton(this,0,"Trang chính",this::library), new LinearLayout.LayoutParams(dp(48), dp(48)));
-    addDeviceStatus(header);topBar.addView(header);
+    addDeviceStatus(header,false);topBar.addView(header);
 
     List<Store.Book> books = libraryBooks(libraryListMode);
     activeLibraryBooks=books;
@@ -968,7 +969,7 @@ public class MainActivity extends Activity {
     LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
     header.addView(new IconButton(this,4,"Quay lại",this::goBack),new LinearLayout.LayoutParams(dp(48),dp(48)));
     header.addView(BookUi.text(this,"Thông tin truyện",18,true),new LinearLayout.LayoutParams(0,-2,1));
-    if(b!=null)header.addView(new IconButton(this,15,"Menu truyện",()->bookMenu(b)),new LinearLayout.LayoutParams(dp(48),dp(48)));addDeviceStatus(header);root.addView(header);
+    if(b!=null)header.addView(new IconButton(this,15,"Menu truyện",()->bookMenu(b)),new LinearLayout.LayoutParams(dp(48),dp(48)));addDeviceStatus(header,false);root.addView(header);
     status=BookUi.text(this,SystemClock.elapsedRealtime()<libraryActionUntil?libraryActionText:"",13,false);status.setMinLines(1);status.setPadding(dp(12),0,dp(12),0);root.addView(status);
 
     LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(eink?12:16),dp(8),dp(eink?12:16),dp(16));
@@ -1059,7 +1060,7 @@ public class MainActivity extends Activity {
     });sort.setContentDescription(prefs.getBoolean("chapter_desc_"+b.id,false)?"Mới trước ⇅":"Cũ trước ⇅");header.addView(sort,new LinearLayout.LayoutParams(dp(40),dp(40)));
     header.addView(new IconButton(this,15,"Menu truyện",()->bookMenu(b)),new LinearLayout.LayoutParams(dp(48),dp(44)));
     header.setPadding(dp(2),dp(2),dp(2),dp(2));for(int n=0;n<header.getChildCount();n++){View cell=header.getChildAt(n);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(cell==resume?0:dp(40),dp(40),cell==resume?1:0);lp.setMargins(dp(2),0,dp(2),0);cell.setLayoutParams(lp);}
-    addDeviceStatus(header);root.addView(header);
+    addDeviceStatus(header,false);root.addView(header);
     TextView info=new TextView(this);info.setText(section+" · "+count);info.setTextSize(13);info.setTextColor(MUTED);
     info.setSingleLine(true);info.setEllipsize(android.text.TextUtils.TruncateAt.END);info.setPadding(dp(8),dp(2),dp(8),dp(4));root.addView(info);
   }
@@ -1343,8 +1344,10 @@ public class MainActivity extends Activity {
   private void showReader(String bid,String cid){openChapter(bid,cid);}
 
   /** S4: an icon alone is a guess on a 6-inch panel; each reader tool also shows a short word under it. */
-  private void labelTools(LinearLayout tools){for(int j=0;j<tools.getChildCount();j++){View icon=tools.getChildAt(j);CharSequence said=icon.getContentDescription();if(said==null)continue;String name=said.toString(),word=name.contains("tủ sách")?"Tủ sách":name.startsWith("Đã đọc hết")?"Đọc hết":name.startsWith("Tải lại")?"Tải lại":name.startsWith("Khóa")?"Khóa":name.contains("web")?"Web":name.startsWith("Menu")?"Menu":name;ViewGroup.LayoutParams lp=icon.getLayoutParams();tools.removeViewAt(j);icon.setBackground(null);LinearLayout cell=new LinearLayout(this);cell.setOrientation(1);cell.setGravity(Gravity.CENTER_HORIZONTAL);cell.setClickable(true);cell.setContentDescription(name);cell.setOnClickListener(v->icon.performClick());cell.addView(icon,new LinearLayout.LayoutParams(-1,dp(34)));TextView label=text(word,14);label.setTag("tool_label");label.setGravity(Gravity.CENTER);label.setSingleLine(true);label.setPadding(0,0,0,dp(2));cell.addView(label,new LinearLayout.LayoutParams(-1,-2));if(lp instanceof LinearLayout.LayoutParams)((LinearLayout.LayoutParams)lp).height=-2;tools.addView(cell,j,lp);}}
-  private void toolCell(View view){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.WHITE);bg.setStroke(dp(1),Color.BLACK);bg.setCornerRadius(dp(6));view.setBackground(bg);if(view.getLayoutParams() instanceof LinearLayout.LayoutParams)((LinearLayout.LayoutParams)view.getLayoutParams()).setMargins(dp(2),dp(2),dp(2),dp(2));}
+  private void labelTools(LinearLayout tools){for(int j=0;j<tools.getChildCount();j++){View icon=tools.getChildAt(j);CharSequence said=icon.getContentDescription();if(said==null)continue;String name=said.toString(),word=name.contains("tủ sách")?"Tủ sách":name.startsWith("Đã đọc hết")?"Đọc hết":name.startsWith("Tải lại")?"Tải lại":name.startsWith("Khóa")?"Khóa":name.contains("web")?"Web":name.startsWith("Menu")?"Menu":name.equals("Trang chủ")?"Chính":name;ViewGroup.LayoutParams lp=icon.getLayoutParams();tools.removeViewAt(j);icon.setBackground(null);LinearLayout cell=new LinearLayout(this);cell.setOrientation(1);cell.setGravity(Gravity.CENTER_HORIZONTAL);cell.setClickable(true);cell.setContentDescription(name);cell.setOnClickListener(v->icon.performClick());cell.addView(icon,new LinearLayout.LayoutParams(-1,dp(34)));TextView label=text(word,14);label.setTag("tool_label");label.setGravity(Gravity.CENTER);label.setSingleLine(true);label.setPadding(0,0,0,dp(2));cell.addView(label,new LinearLayout.LayoutParams(-1,-2));if(lp instanceof LinearLayout.LayoutParams)((LinearLayout.LayoutParams)lp).height=-2;tools.addView(cell,j,lp);}}
+  private void toolCell(View view){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.WHITE);bg.setStroke(dp(1),Color.BLACK);bg.setCornerRadius(dp(6));view.setBackground(bg);int side=DeviceProfile.eink(this)?1:2;if(view.getLayoutParams() instanceof LinearLayout.LayoutParams)((LinearLayout.LayoutParams)view.getLayoutParams()).setMargins(dp(side),dp(2),dp(side),dp(2));}
+  /** S4: the tool bars sit over the page; a 1px black edge separates them from the text underneath. */
+  private void edgeLine(View bar,boolean bottomEdge){if(!DeviceProfile.eink(this))return;android.graphics.drawable.LayerDrawable edge=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(Color.BLACK),new android.graphics.drawable.ColorDrawable(Color.WHITE)});int px=Math.max(1,dp(1));if(bottomEdge)edge.setLayerInset(1,0,0,0,px);else edge.setLayerInset(1,0,px,0,0);bar.setBackground(edge);}
   private final java.util.concurrent.ExecutorService positionIo=java.util.concurrent.Executors.newSingleThreadExecutor();private java.util.concurrent.Future<?> lastReaderSave;
   private Runnable pendingReaderSave;private int unsavedPageTurns;
   private void flushReaderSave(){flushReaderSave(true);}
@@ -1387,7 +1390,7 @@ public class MainActivity extends Activity {
     }),new LinearLayout.LayoutParams(0,dp(48),1));
     topIcons.addView(new IconButton(this,15,"Menu đọc",this::readerMenu),new LinearLayout.LayoutParams(0,dp(48),1));
     if(DeviceProfile.eink(this))labelTools(topIcons);
-    for(int j=0;j<topIcons.getChildCount();j++)toolCell(topIcons.getChildAt(j));topBar.addView(topIcons);
+    for(int j=0;j<topIcons.getChildCount();j++)toolCell(topIcons.getChildAt(j));topBar.addView(topIcons);edgeLine(topBar,true);
 
     FrameLayout readerFrame = new FrameLayout(this);
 
@@ -1474,7 +1477,8 @@ public class MainActivity extends Activity {
     };
     int[] iconKinds = {0, 4, 1, 5, 3, 6};
     for(int n=0;n<labels.length;n++)bar.addView(new IconButton(this,iconKinds[n],labels[n],actions[n]),new LinearLayout.LayoutParams(0,-2,1));
-    for(int j=0;j<bar.getChildCount();j++)toolCell(bar.getChildAt(j));bar.setVisibility(View.GONE);
+    if(DeviceProfile.eink(this))labelTools(bar);
+    for(int j=0;j<bar.getChildCount();j++)toolCell(bar.getChildAt(j));edgeLine(bar,false);bar.setVisibility(View.GONE);
     readerFrame.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
     root.addView(readerFrame, new LinearLayout.LayoutParams(-1, -1));
