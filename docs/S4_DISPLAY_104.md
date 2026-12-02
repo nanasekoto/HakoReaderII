@@ -45,6 +45,11 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 - **Nút quay về đôi khi không nhận:** S4 vuốt cử chỉ có dải 30px sát mép để "vuốt quay lại"; nút trong 100dp trên/dưới màn được loại khỏi dải này (`setSystemGestureExclusionRects`). Đo trên S4: 5/5 lần chạm nhận, kể cả sát mép trái.
 - **Chữ chỗ đậm chỗ nhạt:** do tắt khử răng cưa cộng viền 0,5px trên màn mật độ thấp, mỗi nét làm tròn thành 1 hoặc 2 điểm ảnh. Chủ sở hữu so 4 kiểu trên S4 (hiện tại, cùng phông có làm mịn, Bitter Medium, Literata) và chọn **cùng phông, có làm mịn, không viền**. Mọi chữ trên S4 (đọc và giao diện) bật làm mịn, tắt subpixel; bỏ viền và mục "Độ đậm chữ đọc". Icon và khung vẫn không khử răng cưa.
 
+## Tối ưu chung (sau vòng 3)
+
+- Đo trên S4 (bản 145): màn chính và trình đọc để yên 20s vẽ 0 khung; lật trang bằng phím 1 khung, ~26ms; hết chương phím tự sang chương sau; mở app ~1,4s.
+- Nhãn đồng bộ không còn đếm giây trên S4 và chỉ đổi khi chữ đổi. Danh sách tập/chương có dòng trang như tủ sách; ký hiệu "(↓✓)" thay bằng "· chưa tải" khi chưa tải. Lưới màn chính không nằm trong khung cuộn khi cỡ chữ hệ thống thường, nên giãn kín.
+
 ## Kiểm chứng
 
 - JVM: `PageBreaks` trang đầu ngắn hơn, mốc vẫn là ranh giới trang, dòng quá cao không lặp vô hạn.

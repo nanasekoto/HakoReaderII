@@ -1,4 +1,5 @@
 # 1.0.4 · S4 display
+- S4 tối ưu chung: màn đứng yên không tự vẽ lại (bỏ bộ đếm giây khi đồng bộ); danh sách tập/chương có dòng "Trang x · a–b / tổng" và chỉ ghi "chưa tải" khi cần; lưới màn chính giãn kín màn.
 - S4 sau vòng 3: nút quay về luôn nhận chạm (dải vuốt mép, thanh hệ thống nuốt chạm); chữ bật làm mịn, bỏ viền và mục "Độ đậm chữ đọc" để nét đều.
 - S4 vòng 3: mỗi lần chuyển màn chỉ vẽ một lần; thanh hệ thống luôn ẩn; khung nút không dính nhau; trình đọc bỏ Menu và chữ dưới icon, ô vuông, lề trên, dòng cuối chạm đáy trang.
 
