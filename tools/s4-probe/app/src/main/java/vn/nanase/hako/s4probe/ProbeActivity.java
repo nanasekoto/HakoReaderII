@@ -11,10 +11,13 @@ import android.graphics.Typeface;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.Button;
@@ -22,25 +25,28 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
 /**
- * Throwaway screen probe for the Xteink S4 (spike, not product code).
- * Pages: gray steps, reading text, UI text, lines/icons, panel refresh, full screen.
- * Volume Down / Up turn pages. Results the owner reads by eye; machine facts go to logcat tag S4PROBE.
+ * Throwaway screen probe for the Xteink S4 (spike, not product code). Round 2.
+ * Pages: gray steps, light backgrounds, reading text weight, UI text weight, panel refresh methods, full screen + swipe lock.
+ * Volume Down / Up turn pages. Machine facts go to logcat tag S4PROBE; the owner judges the rest by eye.
  */
 public class ProbeActivity extends Activity {
     static final String TAG = "S4PROBE";
     static final int PAGES = 6;
     static final String SAMPLE = "Nguyễn quyển tưởng khuỷu — ă â ê ô ơ ư đ. “Không…?” Demian sẽ không chết.";
 
+    final Handler main = new Handler(Looper.getMainLooper());
     int page;
     boolean immersive;
     boolean ghost;
-    String refreshResult = "Chưa thử";
+    /** 0 = unlocked, 1 = lock A (vendor status bar lock), 2 = lock B (re-hide bars only). */
+    int lockMode;
+    Boolean panelLockBefore;
+    String lastResult = "Chưa thử";
     LinearLayout root;
     TextView status;
     FrameLayout content;
@@ -69,12 +75,18 @@ public class ProbeActivity extends Activity {
 
         LinearLayout nav = new LinearLayout(this);
         nav.addView(button("◀ Trước", v -> turn(-1)), new LinearLayout.LayoutParams(0, px(48), 1));
-        nav.addView(button("Làm mới màn", v -> fullRefresh()), new LinearLayout.LayoutParams(0, px(48), 1));
         nav.addView(button("Sau ▶", v -> turn(1)), new LinearLayout.LayoutParams(0, px(48), 1));
         root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
-        logDisplay();
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
+            if (lockMode != 0 && Build.VERSION.SDK_INT >= 30 && in.isVisible(WindowInsets.Type.statusBars())) {
+                Log.i(TAG, "lock: system bar appeared while locked, hiding again");
+                main.post(this::applyImmersive);
+            }
+            return v.onApplyWindowInsets(in);
+        });
+        Log.i(TAG, "round2 display density=" + dp + " dpi=" + getResources().getDisplayMetrics().densityDpi + " sdk=" + Build.VERSION.SDK_INT);
         show();
     }
 
@@ -98,20 +110,29 @@ public class ProbeActivity extends Activity {
         t.setText(text);
         t.setTextSize(size);
         t.setTextColor(Color.BLACK);
-        t.setPadding(px(8), px(4), px(8), px(4));
+        t.setPadding(px(8), px(3), px(8), px(3));
         return t;
     }
 
     void turn(int d) { page = (page + d + PAGES) % PAGES; show(); }
 
     @Override public boolean onKeyDown(int code, KeyEvent e) {
-        if (code == KeyEvent.KEYCODE_VOLUME_DOWN) { turn(1); return true; }
+        if (code == KeyEvent.KEYCODE_VOLUME_UP && lockMode != 0) {
+            if (e.getRepeatCount() >= 8) unlock("giữ Âm lượng lên");
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_VOLUME_DOWN) { if (lockMode == 0) turn(1); return true; }
         if (code == KeyEvent.KEYCODE_VOLUME_UP) { turn(-1); return true; }
         return super.onKeyDown(code, e);
     }
 
     @Override public boolean onKeyUp(int code, KeyEvent e) {
         return code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_UP || super.onKeyUp(code, e);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (lockMode != 0) return true; // touch lock: swallow every touch
+        return super.dispatchTouchEvent(ev);
     }
 
     /** Status line drawn by the app; updated only when the page changes, never by a timer. */
@@ -122,7 +143,7 @@ public class ProbeActivity extends Activity {
         boolean charging = bat != null && bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
         String time = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date());
         String pct = level < 0 ? "?" : (level * 100 / Math.max(1, scale)) + "%";
-        status.setText(time + "   Pin " + pct + (charging ? " (đang sạc)" : "") + "   Trang " + (page + 1) + "/" + PAGES);
+        status.setText(time + "   Pin " + pct + (charging ? " (đang sạc)" : "") + "   Trang " + (page + 1) + "/" + PAGES + "  (vòng 2)");
     }
 
     void show() {
@@ -131,26 +152,31 @@ public class ProbeActivity extends Activity {
         View v;
         switch (page) {
             case 0: v = new GrayPage(this); break;
-            case 1: v = new TextPage(this, serif, new int[]{16, 18, 22}, "Chữ đọc (Tinos)"); break;
-            case 2: v = new TextPage(this, sans, new int[]{12, 14, 16}, "Chữ giao diện (Liberation Sans)"); break;
-            case 3: v = new LinePage(this); break;
+            case 1: v = new LightBgPage(this); break;
+            case 2: v = new TextPage(this, serif, new int[]{20, 22}, "BEFGD", "Chữ đọc (Tinos), không khử răng cưa"); break;
+            case 3: v = new TextPage(this, sans, new int[]{14, 15, 16}, "BEF", "Chữ giao diện, không khử răng cưa"); break;
             case 4: v = refreshPage(); break;
-            default: v = fullscreenPage(); break;
+            default: v = lockPage(); break;
         }
         content.addView(v, new FrameLayout.LayoutParams(-1, -1));
         Log.i(TAG, "page " + (page + 1));
     }
 
+    Paint headPaint() {
+        Paint head = new Paint();
+        head.setTypeface(sans); head.setTextSize(13 * sp); head.setColor(Color.BLACK);
+        return head;
+    }
+
     // ---- Page 1: gray levels ----
     class GrayPage extends View {
-        final Paint fill = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
-        GrayPage(Context c) { super(c); text.setTypeface(sans); text.setTextSize(12 * sp); }
+        final Paint fill = new Paint(), text = headPaint();
+        GrayPage(Context c) { super(c); }
         @Override protected void onDraw(Canvas c) {
             c.drawColor(Color.WHITE);
-            text.setColor(Color.BLACK);
-            float top = 16 * sp, x0 = px(8);
-            c.drawText("1. Mức xám: đếm số dải còn khác dải kề bên", x0, top, text);
-            c.drawText("Trái 16 mức · Phải 32 mức · Số = thứ tự dải", x0, top + 16 * sp, text);
+            float x0 = px(8), top = 16 * sp;
+            c.drawText("1. Câu mới: cột phải, dải 28–32 có khác nhau", x0, top, text);
+            c.drawText("và có khác nền trắng ngoài khung không?", x0, top + 17 * sp, text);
             float y0 = top + 26 * sp, h = getHeight() - y0 - px(4), mid = getWidth() / 2f;
             drawSteps(c, 16, px(4), mid - px(4), y0, h);
             drawSteps(c, 32, mid + px(4), getWidth() - px(4), y0, h);
@@ -163,87 +189,84 @@ public class ProbeActivity extends Activity {
                 fill.setColor(Color.rgb(g, g, g));
                 float y = y0 + i * band;
                 c.drawRect(left + labelW, y, right, y + band, fill);
-                text.setColor(Color.BLACK);
                 c.drawText(String.valueOf(i + 1), left, y + band * 0.8f, text);
+            }
+            Paint frame = new Paint(); frame.setStyle(Paint.Style.STROKE); frame.setColor(Color.BLACK); frame.setStrokeWidth(1);
+            c.drawRect(left + labelW, y0, right, y0 + h, frame);
+        }
+    }
+
+    // ---- Page 2: light backgrounds behind text (for highlights / selected rows) ----
+    class LightBgPage extends View {
+        LightBgPage(Context c) { super(c); }
+        @Override protected void onDraw(Canvas c) {
+            c.drawColor(Color.WHITE);
+            Paint head = headPaint();
+            float x = px(8), y = 16 * sp;
+            c.drawText("2. Nền xám nhạt sau chữ (để đánh dấu dòng đang chọn)", x, y, head);
+            c.drawText("Nền nào còn thấy rõ mà chữ vẫn đọc tốt?", x, y + 17 * sp, head);
+            y += 26 * sp;
+            int[] steps = {20, 22, 24, 26, 27, 28, 29, 30, 31};
+            float rowH = (getHeight() - y - px(4)) / steps.length;
+            Paint fill = new Paint(), text = new Paint();
+            text.setTypeface(sans); text.setTextSize(14 * sp); text.setColor(Color.BLACK);
+            for (int i = 0; i < steps.length; i++) {
+                int g = Math.round(255f * (steps[i] - 1) / 31);
+                fill.setColor(Color.rgb(g, g, g));
+                float top = y + i * rowH;
+                c.drawRect(0, top + 2, getWidth(), top + rowH - 2, fill);
+                c.drawText("Nền " + steps[i] + "/32 · Quyển 1: Khu Rừng Mùa Đông", x, top + rowH * 0.65f, text);
             }
         }
     }
 
-    // ---- Pages 2-3: text rendering variants ----
+    // ---- Pages 3-4: text weight variants, all without anti-aliasing ----
     class TextPage extends View {
-        final Typeface face; final int[] sizes; final String title;
-        TextPage(Context c, Typeface face, int[] sizes, String title) { super(c); this.face = face; this.sizes = sizes; this.title = title; }
+        final Typeface face; final int[] sizes; final String variants, title;
+        TextPage(Context c, Typeface face, int[] sizes, String variants, String title) {
+            super(c); this.face = face; this.sizes = sizes; this.variants = variants; this.title = title;
+        }
         Paint variant(char v, int size) {
-            Paint p = new Paint();
+            Paint p = new Paint(); // no ANTI_ALIAS_FLAG: pure black pixels (round 1 winner "B")
             p.setTypeface(face);
             p.setColor(Color.BLACK);
             p.setTextSize(size * sp);
             switch (v) {
-                case 'A': p.setFlags(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG); break; // what Hako reader uses today
-                case 'B': p.setFlags(0); break; // no anti-aliasing: pure black pixels
-                case 'C': p.setFlags(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG); p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(0.5f * dp); break; // slightly heavier
-                default: p.setFlags(0); p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(0.5f * dp); break; // heavier, no AA
+                case 'E': p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(0.3f); break;
+                case 'F': p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(0.5f); break;
+                case 'G': p.setFakeBoldText(true); break;
+                case 'D': p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(0.5f * dp); break;
+                default: break; // B
             }
             return p;
         }
         @Override protected void onDraw(Canvas c) {
             c.drawColor(Color.WHITE);
-            Paint head = new Paint(Paint.ANTI_ALIAS_FLAG);
-            head.setTypeface(sans); head.setTextSize(12 * sp); head.setColor(Color.BLACK);
+            Paint head = headPaint();
             float x = px(8), y = 16 * sp;
-            c.drawText((page + 1) + ". " + title + ": chọn kiểu nét nhất mỗi cỡ", x, y, head);
-            c.drawText("A hiện tại · B không khử răng cưa · C đậm nhẹ · D đậm, không khử", x, y + 16 * sp, head);
-            y += 22 * sp;
+            c.drawText((page + 1) + ". " + title, x, y, head);
+            c.drawText("B mảnh · E +0.3px · F +0.5px · G đậm giả · D đậm (vòng 1)", x, y + 17 * sp, head);
+            y += 24 * sp;
             for (int size : sizes) {
-                for (char v : new char[]{'A', 'B', 'C', 'D'}) {
+                for (char v : variants.toCharArray()) {
                     Paint p = variant(v, size);
-                    y += size * sp * 1.35f;
+                    y += size * sp * 1.32f;
                     if (y > getHeight()) return;
                     c.drawText(v + "" + size, x, y, head);
                     float tx = x + 34 * sp;
                     int n = p.breakText(SAMPLE, true, getWidth() - tx - px(4), null);
                     c.drawText(SAMPLE, 0, n, tx, y, p);
                 }
-                y += 6 * sp;
-            }
-        }
-    }
-
-    // ---- Page 4: lines and icon strokes ----
-    class LinePage extends View {
-        LinePage(Context c) { super(c); }
-        @Override protected void onDraw(Canvas c) {
-            c.drawColor(Color.WHITE);
-            Paint head = new Paint(Paint.ANTI_ALIAS_FLAG);
-            head.setTypeface(sans); head.setTextSize(12 * sp); head.setColor(Color.BLACK);
-            float x = px(8), y = 16 * sp;
-            c.drawText("4. Nét kẻ và biểu tượng: dòng nào nét, đều, không răng cưa", x, y, head);
-            float[] widths = {1, 1.5f, 2, 3};
-            y += 14 * sp;
-            for (boolean aa : new boolean[]{true, false}) {
-                for (float w : widths) {
-                    Paint p = new Paint(aa ? Paint.ANTI_ALIAS_FLAG : 0);
-                    p.setColor(Color.BLACK); p.setStrokeWidth(w); p.setStyle(Paint.Style.STROKE);
-                    y += 30 * sp;
-                    c.drawText((aa ? "AA " : "-- ") + w + "px", x, y, head);
-                    float lx = x + 70 * sp;
-                    c.drawLine(lx, y - 4 * sp, lx + 90 * sp, y - 4 * sp, p);           // horizontal
-                    c.drawLine(lx + 100 * sp, y, lx + 150 * sp, y - 18 * sp, p);        // shallow diagonal
-                    c.drawCircle(lx + 175 * sp, y - 8 * sp, 10 * sp, p);                 // circle (icon stroke)
-                    c.drawRoundRect(lx + 195 * sp, y - 18 * sp, lx + 235 * sp, y, 5 * sp, 5 * sp, p);
-                }
                 y += 8 * sp;
             }
         }
     }
 
-    // ---- Page 5: panel refresh via the vendor API ----
+    // ---- Page 5: panel refresh methods ----
     View refreshPage() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(label("5. Làm mới màn trong app", 15));
-        box.addView(label(epdInfo(), 13));
-        box.addView(label("Bấm \"Tạo bóng mờ\" vài lần cho màn để lại vệt, rồi bấm \"Làm mới màn\" ở dưới. Vệt có biến hết sau một lần nháy không?", 13));
+        box.addView(label("5. Xóa bóng mờ: bấm \"Tạo bóng mờ\" 3–4 lần, rồi thử từng cách. Cách nào màn nháy và hết vệt?", 13));
         View pattern = new View(this) {
             @Override protected void onDraw(Canvas c) {
                 c.drawColor(Color.WHITE);
@@ -253,68 +276,140 @@ public class ProbeActivity extends Activity {
                 for (int yy = 0; yy < getHeight(); yy += s) for (int xx = (yy / s % 2) * s; xx < getWidth(); xx += 2 * s) c.drawRect(xx, yy, xx + s, yy + s, p);
             }
         };
-        box.addView(button("Tạo bóng mờ (bật/tắt ô cờ đen)", v -> { ghost = !ghost; pattern.invalidate(); }), new LinearLayout.LayoutParams(-1, px(48)));
-        TextView result = label("Kết quả: " + refreshResult, 13);
-        result.setTag("refreshResult");
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, px(44));
+        box.addView(button("Tạo bóng mờ (bật/tắt ô cờ)", v -> { ghost = !ghost; pattern.invalidate(); }), bp);
+        box.addView(button("Cách 1: lệnh hãng cho cả cửa sổ", v -> refresh(1)), bp);
+        box.addView(button("Cách 2: lệnh hãng rồi dựng lại trang", v -> refresh(2)), bp);
+        box.addView(button("Cách 3: tự nháy đen rồi trắng", v -> refresh(3)), bp);
+        box.addView(button("Cách 4: tín hiệu làm mới của hãng", v -> refresh(4)), bp);
+        TextView result = label("Kết quả: " + lastResult, 12);
+        result.setTag("result");
         box.addView(result);
         box.addView(pattern, new LinearLayout.LayoutParams(-1, 0, 1));
         return box;
     }
 
-    String epdInfo() {
-        StringBuilder s = new StringBuilder();
+    Object vendor() throws Exception {
+        Class<?> c = Class.forName("android.epd.ENoteSetting");
+        return c.getMethod("getInstance", Context.class).invoke(null, this);
+    }
+
+    Object vendorCall(String name, Class<?>[] sig, Object... args) throws Exception {
+        Object o = vendor();
+        return o.getClass().getMethod(name, sig).invoke(o, args);
+    }
+
+    void invalidateAll(View v) {
+        v.invalidate();
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) invalidateAll(((ViewGroup) v).getChildAt(i));
+    }
+
+    void refresh(int method) {
+        View decor = getWindow().getDecorView();
+        String r;
         try {
-            Class<?> c = Class.forName("android.epd.ENoteSetting");
-            Object o = c.getMethod("getInstance", Context.class).invoke(null, this);
-            for (String m : new String[]{"getGlobalEpdMode", "getEinkTextPlus", "getSystemContrast", "getSystemFrameRate"}) {
-                try { s.append(m).append(" = ").append(c.getMethod(m).invoke(o)).append('\n'); }
-                catch (Throwable e) { s.append(m).append(" lỗi: ").append(e.getClass().getSimpleName()).append('\n'); }
+            switch (method) {
+                case 1:
+                    vendorCall("setEpdFullModeOnce", new Class<?>[]{View.class}, decor);
+                    invalidateAll(decor);
+                    r = "Cách 1: đã gọi lệnh hãng cho cửa sổ";
+                    break;
+                case 2:
+                    vendorCall("setEpdFullModeOnce", new Class<?>[]{View.class}, decor);
+                    main.postDelayed(() -> { boolean g = ghost; show(); ghost = g; invalidateAll(getWindow().getDecorView()); }, 30);
+                    r = "Cách 2: đã gọi lệnh hãng, dựng lại trang";
+                    break;
+                case 3: {
+                    ViewGroup d = (ViewGroup) decor;
+                    View black = new View(this);
+                    black.setBackgroundColor(Color.BLACK);
+                    d.addView(black, new ViewGroup.LayoutParams(-1, -1));
+                    main.postDelayed(() -> {
+                        black.setBackgroundColor(Color.WHITE);
+                        main.postDelayed(() -> d.removeView(black), 250);
+                    }, 250);
+                    r = "Cách 3: tự nháy đen 250 ms, trắng 250 ms";
+                    break;
+                }
+                default: {
+                    StringBuilder s = new StringBuilder("Cách 4: ");
+                    for (String action : new String[]{"com.wetao.screen_full_refresh", "com.flash.force_epd_full"}) {
+                        try { sendBroadcast(new Intent(action)); s.append(action).append(" gửi được; "); }
+                        catch (Throwable e) { s.append(action).append(" bị chặn (").append(e.getClass().getSimpleName()).append("); "); }
+                    }
+                    r = s.toString();
+                    break;
+                }
             }
         } catch (Throwable e) {
-            s.append("Không có ENoteSetting: ").append(e);
-        }
-        Log.i(TAG, "epd " + s.toString().replace('\n', ';'));
-        return s.toString().trim();
-    }
-
-    void fullRefresh() {
-        long t0 = SystemClock.elapsedRealtime();
-        try {
-            Class<?> c = Class.forName("android.epd.ENoteSetting");
-            Object o = c.getMethod("getInstance", Context.class).invoke(null, this);
-            Method m = c.getMethod("setEpdFullModeOnce", View.class);
-            m.invoke(o, root);
-            root.invalidate();
-            refreshResult = "Đã gọi setEpdFullModeOnce (" + (SystemClock.elapsedRealtime() - t0) + " ms)";
-        } catch (Throwable e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
-            refreshResult = "Lỗi: " + cause;
+            r = "Cách " + method + " lỗi: " + cause;
         }
-        Log.i(TAG, "refresh " + refreshResult);
-        View r = root.findViewWithTag("refreshResult");
-        if (r instanceof TextView) ((TextView) r).setText("Kết quả: " + refreshResult);
+        lastResult = r;
+        Log.i(TAG, "refresh " + r);
+        View t = root.findViewWithTag("result");
+        if (t instanceof TextView) ((TextView) t).setText("Kết quả: " + r);
     }
 
-    // ---- Page 6: full screen ----
-    View fullscreenPage() {
+    // ---- Page 6: full screen and swipe lock ----
+    View lockPage() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(label("6. Toàn màn hình", 15));
-        TextView info = label("", 13);
-        box.addView(button(immersive ? "Hiện lại thanh hệ thống" : "Ẩn thanh hệ thống (toàn màn)", v -> {
-            immersive = !immersive; applyImmersive(); show();
-        }), new LinearLayout.LayoutParams(-1, px(48)));
-        box.addView(info);
-        box.addView(label("Dòng giờ · pin ở trên cùng do app tự vẽ, chỉ đổi khi lật trang (không tự vẽ lại mỗi phút). "
-                + "Kiểm: thanh hệ thống có ẩn hẳn không, vuốt từ mép trên có gọi lại được không, đổi trang có còn nháy chỗ thanh cũ không.", 13));
-        box.post(() -> {
-            String s = "Cửa sổ app: " + root.getWidth() + "×" + root.getHeight() + " px (màn 480×800)";
-            WindowInsets in = root.getRootWindowInsets();
-            if (in != null) s += "\nChừa trên " + in.getSystemWindowInsetTop() + " px, dưới " + in.getSystemWindowInsetBottom() + " px";
-            info.setText(s);
-            Log.i(TAG, "window " + s.replace('\n', ';') + " immersive=" + immersive);
-        });
+        box.addView(label("6. Khóa cảm ứng không cho vuốt gọi thanh hệ thống", 15));
+        box.addView(label("Bấm một kiểu khóa. Trong 60 giây: thử chạm, thử vuốt từ mép trên. "
+                + "Mở sớm: giữ Âm lượng lên khoảng 1 giây. Hết 60 giây tự mở.", 13));
+        String panel;
+        try { panel = String.valueOf(vendorCall("isStatusbarPanelLock", new Class<?>[]{})); } catch (Throwable e) { panel = "không đọc được"; }
+        box.addView(label("Khóa thanh của hãng hiện tại: " + panel, 12));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, px(48));
+        box.addView(button("Khóa A: toàn màn + khóa thanh của hãng", v -> lock(1)), bp);
+        box.addView(button("Khóa B: toàn màn + tự ẩn lại thanh", v -> lock(2)), bp);
+        box.addView(button(immersive ? "Hiện lại thanh hệ thống" : "Chỉ ẩn thanh (không khóa)", v -> { immersive = !immersive; applyImmersive(); show(); }), bp);
+        TextView result = label("Kết quả: " + lastResult, 12);
+        box.addView(result);
         return box;
+    }
+
+    final Runnable autoUnlock = () -> unlock("hết 60 giây");
+
+    void lock(int mode) {
+        lockMode = mode;
+        immersive = true;
+        applyImmersive();
+        String r = "Khóa " + (mode == 1 ? "A" : "B") + " đang bật";
+        if (mode == 1) {
+            try {
+                panelLockBefore = (Boolean) vendorCall("isStatusbarPanelLock", new Class<?>[]{});
+                vendorCall("setStatusbarPanelLock", new Class<?>[]{boolean.class}, true);
+                r += "; khóa thanh hãng: trước=" + panelLockBefore + ", sau=" + vendorCall("isStatusbarPanelLock", new Class<?>[]{});
+            } catch (Throwable e) {
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                r += "; khóa thanh hãng lỗi: " + cause;
+                panelLockBefore = null;
+            }
+        }
+        lastResult = r;
+        Log.i(TAG, "lock " + r);
+        main.removeCallbacks(autoUnlock);
+        main.postDelayed(autoUnlock, 60_000);
+        show();
+    }
+
+    void unlock(String why) {
+        if (lockMode == 0) return;
+        String r = "Đã mở khóa (" + why + ")";
+        if (lockMode == 1 && panelLockBefore != null) {
+            try {
+                vendorCall("setStatusbarPanelLock", new Class<?>[]{boolean.class}, panelLockBefore);
+                r += "; trả khóa thanh hãng về " + panelLockBefore;
+            } catch (Throwable e) { r += "; trả khóa thanh hãng lỗi: " + e; }
+        }
+        lockMode = 0;
+        panelLockBefore = null;
+        main.removeCallbacks(autoUnlock);
+        lastResult = r;
+        Log.i(TAG, "lock " + r);
+        show();
     }
 
     void applyImmersive() {
@@ -337,11 +432,12 @@ public class ProbeActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && immersive) applyImmersive();
+        if (!hasFocus && lockMode != 0) Log.i(TAG, "lock: window lost focus while locked (shade or another window opened)");
     }
 
-    void logDisplay() {
-        Log.i(TAG, "display density=" + dp + " scaled=" + sp + " dpi=" + getResources().getDisplayMetrics().densityDpi
-                + " model=" + Build.MODEL + " sdk=" + Build.VERSION.SDK_INT);
+    /** Never leave the vendor status bar lock on when the probe is not in front. */
+    @Override protected void onPause() {
+        unlock("app rời màn hình");
+        super.onPause();
     }
-
 }
