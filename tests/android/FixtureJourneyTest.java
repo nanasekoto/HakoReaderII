@@ -82,7 +82,8 @@ public final class FixtureJourneyTest extends Instrumentation {
  int inkFaults(View v){int bad=0;if(v.getVisibility()!=View.VISIBLE)return 0;if(v instanceof TextView){TextView t=(TextView)v;int c=t.getCurrentTextColor();float min=EinkStyle.MIN_TEXT_SP*t.getResources().getDisplayMetrics().scaledDensity-.5f;if(t.getText().length()>0&&(!t.getPaint().isAntiAlias()||t.getTextSize()<min||(c!=android.graphics.Color.BLACK&&c!=android.graphics.Color.WHITE))){bad++;report("INK "+t.getText()+" aa="+t.getPaint().isAntiAlias()+" size="+t.getTextSize()+" color="+Integer.toHexString(c));}}if(v instanceof ViewGroup)for(int n=0;n<((ViewGroup)v).getChildCount();n++)bad+=inkFaults(((ViewGroup)v).getChildAt(n));return bad;}
  View described(View v,String label){CharSequence said=v.getContentDescription();if(said!=null&&label.contentEquals(said)&&v.isShown())return v;if(v instanceof ViewGroup)for(int n=0;n<((ViewGroup)v).getChildCount();n++){View f=described(((ViewGroup)v).getChildAt(n),label);if(f!=null)return f;}return null;}
  int squareCells(View bar){int n=0;ViewGroup g=(ViewGroup)bar;View tail=g.getChildAt(g.getChildCount()-1);ViewGroup row=tail instanceof ViewGroup?(ViewGroup)tail:g;for(int i=0;i<row.getChildCount();i++){View c=row.getChildAt(i);if(Math.abs(c.getWidth()-c.getHeight())<=2)n++;else report("CELL "+c.getContentDescription()+" "+c.getWidth()+"x"+c.getHeight());}return n;}
- int draws(Runnable change)throws Exception{final int[] n={0};final View decor=root();ViewTreeObserver.OnDrawListener l=()->n[0]++;runOnMainSync(()->decor.getViewTreeObserver().addOnDrawListener(l));runOnMainSync(change);waitForIdleSync();SystemClock.sleep(800);waitForIdleSync();runOnMainSync(()->decor.getViewTreeObserver().removeOnDrawListener(l));return n[0];}
+ String drawTimes="";
+ int draws(Runnable change)throws Exception{final int[] n={0};final View decor=root();final long from=SystemClock.uptimeMillis();drawTimes="";ViewTreeObserver.OnDrawListener l=()->{n[0]++;drawTimes+=" "+(SystemClock.uptimeMillis()-from)+"ms";};runOnMainSync(()->decor.getViewTreeObserver().addOnDrawListener(l));runOnMainSync(change);waitForIdleSync();SystemClock.sleep(800);waitForIdleSync();runOnMainSync(()->decor.getViewTreeObserver().removeOnDrawListener(l));return n[0];}
  int tagged(View v,String tag){int n=tag.equals(v.getTag())&&v.isShown()?1:0;if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)n+=tagged(((ViewGroup)v).getChildAt(i),tag);return n;}
  int displayHeight(){android.util.DisplayMetrics m=new android.util.DisplayMetrics();activity.getDisplay().getRealMetrics(m);return m.heightPixels;}
  int intField(Object owner,Class<?> type,String name)throws Exception{Field f=type.getDeclaredField(name);f.setAccessible(true);return f.getInt(owner);}
@@ -118,10 +119,12 @@ public final class FixtureJourneyTest extends Instrumentation {
    call("bookList",new Class<?>[]{boolean.class},true);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);screenChecks("shelf","Tủ sách");
    if(!eink)return;
    // Each frame is a panel refresh: a screen change must reach the panel once, already styled (owner saw every screen load twice).
-   int homeDraws=draws(()->call0("library"));check(homeDraws==1,"Going to home draws one frame ("+homeDraws+")");
-   int shelfDraws=draws(()->call0("bookList",true));check(shelfDraws==1,"Opening the shelf draws one frame ("+shelfDraws+")");
+   int homeDraws=draws(()->call0("library"));check(homeDraws==1,"Going to home draws one frame ("+homeDraws+") at"+drawTimes);
+   int shelfDraws=draws(()->call0("bookList",true));check(shelfDraws==1,"Opening the shelf draws one frame ("+shelfDraws+") at"+drawTimes);
+   call("library",new Class<?>[]{});waitForIdleSync();SystemClock.sleep(800);
    {final TextView words=(TextView)field("status");String[] was={""};runOnMainSync(()->{was[0]=String.valueOf(words.getText());words.setText("");});check(tagged(root(),"status_bar")==0,"Empty status strip takes no room");
     runOnMainSync(()->words.setText("Đang tải"));check(tagged(root(),"status_bar")==1,"Status strip comes back when it has words");runOnMainSync(()->words.setText(was[0]));}
+   call("bookList",new Class<?>[]{boolean.class},true);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);
    final View refresh=described(root(),"Làm mới màn");check(refresh!=null,"Header has the screen refresh button");
    final ViewGroup decor=(ViewGroup)root();runOnMainSync(refresh::performClick);final View cover=decor.findViewWithTag(EinkStyle.FLASH_TAG);
    check(cover!=null&&flashColor(cover)==android.graphics.Color.BLACK,"Refresh starts with a black frame");
