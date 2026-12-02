@@ -93,7 +93,9 @@ public final class FixtureJourneyTest extends Instrumentation {
   check(inkFaults(root())==0,name+": every S4 text is black or white and not anti-aliased");
   check(root().getHeight()==displayHeight(),name+": S4 uses the whole screen ("+root().getHeight()+"/"+displayHeight()+")");
   check(matching(root(),"\\d\\d:\\d\\d · (\\d+|\\?)%")!=null&&tagged(root(),EinkStyle.STATUS_TAG)==1,name+": header shows time and battery once");
-  check(matching(root(),".*chuẩn bị \\d+ms.*")==null,name+": no preparation timing text on screen");\n  View refresh=described(root(),"Làm mới màn");check(refresh!=null&&sameKind(root(),iconKind(refresh))==1,name+": screen refresh icon is unlike every other icon");\n  if(title!=null){TextView t=(TextView)find(root(),title);check(t!=null&&t.isShown()&&t.getLineCount()==1&&t.getWidth()>=t.getPaint().measureText(title)-1,name+": screen title \'"+title+"\' is whole on one line");}}
+  check(matching(root(),".*chuẩn bị \\d+ms.*")==null,name+": no preparation timing text on screen");
+  View refresh=described(root(),"Làm mới màn");check(refresh!=null&&sameKind(root(),iconKind(refresh))==1,name+": screen refresh icon is unlike every other icon");
+  if(title!=null){TextView t=(TextView)find(root(),title);check(t!=null&&t.isShown()&&t.getLineCount()==1&&t.getWidth()>=t.getPaint().measureText(title)-1,name+": screen title '"+title+"' is whole on one line");}}
  public void onCreate(Bundle values){args=values;super.onCreate(values);start();}
  public void onStart(){Bundle output=new Bundle();try{
   context=getTargetContext();if(!"vn.nanase.hako.qa".equals(context.getPackageName()))throw new SecurityException("Never seed or clear the production application");
