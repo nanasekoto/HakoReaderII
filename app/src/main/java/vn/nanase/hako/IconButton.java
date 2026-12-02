@@ -8,6 +8,19 @@ public final class IconButton extends View {
  private boolean framed,ready;private final Paint edge=new Paint();
  @Override public void setBackground(android.graphics.drawable.Drawable d){if(ready&&DeviceProfile.eink(getContext())){framed=d instanceof android.graphics.drawable.GradientDrawable;super.setBackground(null);invalidate();return;}super.setBackground(d);}
  boolean framed(){return framed;}
+ /**
+  * S4 uses gesture navigation with a 30px back-swipe strip on each side (measured). A tap on a header or bar button
+  * that drifts a little there was taken as the start of a swipe and lost ("nút quay về đôi khi không nhận").
+  * The system honours at most 200dp per edge, so only controls in the top or bottom 100dp opt out of the gesture.
+  */
+ @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+  super.onLayout(changed,l,t,r,b);
+  if(android.os.Build.VERSION.SDK_INT<29||!DeviceProfile.eink(getContext()))return;
+  int[] at=new int[2];getLocationInWindow(at);float d=getResources().getDisplayMetrics().density;int band=Math.round(100*d),screen=getRootView().getHeight();
+  boolean edgeBand=at[1]<band||(screen>0&&at[1]+getHeight()>screen-band);
+  java.util.List<Rect> want=edgeBand?java.util.Collections.singletonList(new Rect(0,0,getWidth(),getHeight())):java.util.Collections.emptyList();
+  if(!want.equals(getSystemGestureExclusionRects()))setSystemGestureExclusionRects(want);
+ }
  public IconButton(Context c,int k,String label,Runnable action){this(c,k,label,false,action);}
  protected void onMeasure(int widthSpec,int heightSpec){int target=Math.round(48*getResources().getDisplayMetrics().density);setMeasuredDimension(resolveSize(Math.max(target,getSuggestedMinimumWidth()),widthSpec),resolveSize(Math.max(target,getSuggestedMinimumHeight()),heightSpec));}
  public IconButton(Context c,int k,String label,boolean sq,Runnable action){super(c);kind=k;squircle=sq;setContentDescription(label);setTooltipText(label);setFocusable(true);setClickable(true);android.graphics.drawable.GradientDrawable frame=new android.graphics.drawable.GradientDrawable();frame.setColor(Color.WHITE);frame.setStroke(Math.max(1,(int)getResources().getDisplayMetrics().density),DeviceProfile.eink(c)?Color.BLACK:Color.rgb(220,225,228));frame.setCornerRadius(6*getResources().getDisplayMetrics().density);setBackground(frame);setStateListAnimator(null);if(DeviceProfile.eink(c)){framed=true;super.setBackground(null);}ready=true;setOnClickListener(v->action.run());}
