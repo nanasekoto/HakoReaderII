@@ -72,7 +72,8 @@ public final class FixtureJourneyTest extends Instrumentation {
   call("hideToolbar",new Class<?>[]{});check(top.getVisibility()==View.GONE&&bottom.getVisibility()==View.GONE,"Both reading toolbars dismiss together");
   check(page.getInt(reader)==before,"Hiding tools preserves the page");
  }
- void closePanel()throws Exception{Dialog d=(Dialog)field("settingsDialog");if(d!=null)runOnMainSync(d::dismiss);waitForIdleSync();}
+ // Window focus moves asynchronously. A panel dismissed before it ever received focus lets a later shot() see the activity's stale focus, then lose and regain it mid-capture (hakoapp-a73). Settle focus on the panel, dismiss it, and wait for it to detach.
+ void closePanel()throws Exception{Dialog d=(Dialog)field("settingsDialog");if(d!=null&&d.isShowing()){View panel=d.getWindow().getDecorView();waitFor(panel::hasWindowFocus);runOnMainSync(d::dismiss);waitFor(()->!panel.isAttachedToWindow());}waitForIdleSync();}
  void pagePanel(String name)throws Exception{Dialog d=(Dialog)field("settingsDialog");check(d!=null&&d.isShowing(),name+" is open");SettingsPages p=pager(d.getWindow().getDecorView());shot(name+"-1");if(eink){check(p!=null,name+" uses S4 whole-content pager");int[] y={0};runOnMainSync(()->{p.turn(1);y[0]=p.viewport().getScrollY();});waitForIdleSync();check(y[0]>=0,name+" page key is handled by panel");shot(name+"-2");}closePanel();}
  public void onCreate(Bundle values){args=values;super.onCreate(values);start();}
  public void onStart(){Bundle output=new Bundle();try{
