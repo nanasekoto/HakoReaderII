@@ -57,7 +57,7 @@ public final class NativeReader extends View {
   float sp10=12f*getResources().getDisplayMetrics().scaledDensity;statusPaint.setTextSize(sp10);
   eink=DeviceProfile.eink(c);
   headerHeight=eink?0:(int)(16*getResources().getDisplayMetrics().density);
-  if(eink){paint.setAntiAlias(false);paint.setSubpixelText(false);statusPaint.setAntiAlias(false);statusPaint.setColor(Color.BLACK);statusPaint.setTextSize(EinkStyle.MIN_TEXT_SP*getResources().getDisplayMetrics().scaledDensity);}
+  if(eink){paint.setSubpixelText(false);statusPaint.setColor(Color.BLACK);statusPaint.setTextSize(EinkStyle.MIN_TEXT_SP*getResources().getDisplayMetrics().scaledDensity);}
   footerHeight=(int)((eink?20:16)*getResources().getDisplayMetrics().density);
   topGap=eink?(int)(10*getResources().getDisplayMetrics().density):0;
  }
@@ -192,7 +192,7 @@ public final class NativeReader extends View {
   }catch(Exception e){return null;}
  }
  private static class Note extends CharacterStyle {final String value;Note(String s){value=s;}public void updateDrawState(TextPaint p){p.setUnderlineText(true);}}
- public void style(float sp,int marginDp,float spacing,int pSpaceDp,int indDp,Typeface face,boolean tap){capture();android.content.SharedPreferences settings=getContext().getSharedPreferences("settings",0);scrolling=!DeviceProfile.eink(getContext())&&settings.getBoolean("reader_scroll",false);swipePaging=settings.getBoolean("reader_swipes",true);paint.setTextSize(DeviceProfile.sp(getContext(),sp));{float stroke=EinkStyle.readerStroke(getContext(),paint.getTextSize());paint.setStyle(stroke>0?Paint.Style.FILL_AND_STROKE:Paint.Style.FILL);paint.setStrokeWidth(stroke);}paint.setTypeface(face);margin=(int)(marginDp*getResources().getDisplayMetrics().density);line=spacing;boolean reformat=(paraSpaceDp!=pSpaceDp)||(indentDp!=indDp);paraSpaceDp=pSpaceDp;indentDp=indDp;taps=tap;if(reformat&&!rawHtml.isEmpty()){reformatAsync();}else{reflow();}}
+ public void style(float sp,int marginDp,float spacing,int pSpaceDp,int indDp,Typeface face,boolean tap){capture();android.content.SharedPreferences settings=getContext().getSharedPreferences("settings",0);scrolling=!DeviceProfile.eink(getContext())&&settings.getBoolean("reader_scroll",false);swipePaging=settings.getBoolean("reader_swipes",true);paint.setTextSize(DeviceProfile.sp(getContext(),sp));paint.setTypeface(face);margin=(int)(marginDp*getResources().getDisplayMetrics().density);line=spacing;boolean reformat=(paraSpaceDp!=pSpaceDp)||(indentDp!=indDp);paraSpaceDp=pSpaceDp;indentDp=indDp;taps=tap;if(reformat&&!rawHtml.isEmpty()){reformatAsync();}else{reflow();}}
  public void taps(boolean on){taps=on;}public int getPageCount(){return pages.size();}
  private int offset(){return layout==null||pages.isEmpty()?0:layout.getLineStart(scrolling?layout.getLineForVertical(scrollOffset):pages.get(page));}
  private void capture(){if(layout==null||pages.isEmpty())return;int off=offset(),p=0;int found=Collections.binarySearch(anchors,off);p=Math.max(0,found>=0?found:-found-2);pendingParagraph=p;int end=p+1<anchors.size()?anchors.get(p+1):text.length();pendingFraction=(float)(off-anchors.get(p))/Math.max(1,end-anchors.get(p));}

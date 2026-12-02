@@ -7,8 +7,8 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 | Hạng mục | Kết quả | Quy tắc |
 | --- | --- | --- |
 | Mức xám (32 bậc) | 1–12 ra đen, 28–32 ra trắng, 13–27 phân biệt được | Chữ chỉ đen hoặc trắng; nền nhấn duy nhất `#CECECE` (bậc 26) |
-| Chữ đọc 22sp | Không khử răng cưa; viền 0,5px đọc dễ nhất, 0,3px nét nhất | `FILL_AND_STROKE` 0,5px (Vừa, mặc định) hoặc 0,3px (Mảnh), chỉ từ 20sp |
-| Chữ giao diện | Không khử răng cưa, 14sp | Cỡ nền 14sp |
+| Chữ đọc 22sp | Không khử răng cưa; viền 0,5px đọc dễ nhất, 0,3px nét nhất | Thay sau vòng 3: có làm mịn, không viền (chủ sở hữu chọn trên máy) |
+| Chữ giao diện | Không khử răng cưa, 14sp | Cỡ nền 14sp; có làm mịn từ sau vòng 3 |
 | Nét kẻ | Không khử răng cưa; ngang/tròn/bo 1px, chéo 2px | Khung, đường kẻ 1px; mọi icon 2px (icon 1px trông xám trên màn thật, ảnh chủ sở hữu) |
 | Toàn màn | `WindowInsetsController` cho 480×800 (+52px) | App ẩn thanh hệ thống; vuốt mép mới hiện tạm |
 | Làm mới màn | Lệnh hãng không xóa bóng; khung đen 250ms rồi trắng 250ms xóa được | Nút làm mới = khung đen → trắng, chặn chạm 500ms |
@@ -35,13 +35,18 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 ## Sửa sau ảnh vòng 3
 
 - **Màn vẽ hai lần:** đo trên S4 (`dumpsys gfxinfo`) mỗi lần chuyển màn có 2 khung hình; khung thứ hai do bộ ép chữ S4 đổi cỡ/màu sau khi màn đã vẽ. Giờ bộ ép chạy trước khi vẽ và bỏ khung chưa đúng kiểu; mỗi cửa sổ chỉ một bộ (trước đây mỗi màn thêm một bộ, tích lại). Bảng và hộp thoại ẩn thanh hệ thống trước khi hiện.
-- **Thanh hệ thống:** nếu thanh hiện lại và ở luôn (sau khi chạm hoặc đổi cửa sổ), app ẩn lại ngay.
+- **Thanh hệ thống:** dùng chế độ ẩn "sticky" cũ mà ROM S4 tôn trọng (ROM bỏ qua cách ẩn mới nên dùng lần chạm kế tiếp để gọi thanh ra). Bản đầu vòng 3 tự ẩn lại thanh, gây vòng lặp nuốt chạm; đã bỏ.
 - **Khung không dính nhau:** nút và icon vẽ khung lùi vào 3dp, hai nút cạnh nhau cách nhau 6dp; khung icon luôn vuông.
 - **Chữ giao diện nhiều dòng:** giãn dòng 1,2.
 - **Trình đọc:** bỏ nút Menu (thay bằng "Làm mới màn"), bỏ chữ dưới icon, ô vuông; chừa 10dp trên dòng đầu; trang đầy thì phần dư chưa đủ một dòng được chia đều giữa các dòng để dòng cuối chạm đáy.
 
+## Sửa sau vòng 3 (nút quay về, kiểu chữ)
+
+- **Nút quay về đôi khi không nhận:** S4 vuốt cử chỉ có dải 30px sát mép để "vuốt quay lại"; nút trong 100dp trên/dưới màn được loại khỏi dải này (`setSystemGestureExclusionRects`). Đo trên S4: 5/5 lần chạm nhận, kể cả sát mép trái.
+- **Chữ chỗ đậm chỗ nhạt:** do tắt khử răng cưa cộng viền 0,5px trên màn mật độ thấp, mỗi nét làm tròn thành 1 hoặc 2 điểm ảnh. Chủ sở hữu so 4 kiểu trên S4 (hiện tại, cùng phông có làm mịn, Bitter Medium, Literata) và chọn **cùng phông, có làm mịn, không viền**. Mọi chữ trên S4 (đọc và giao diện) bật làm mịn, tắt subpixel; bỏ viền và mục "Độ đậm chữ đọc". Icon và khung vẫn không khử răng cưa.
+
 ## Kiểm chứng
 
 - JVM: `PageBreaks` trang đầu ngắn hơn, mốc vẫn là ranh giới trang, dòng quá cao không lặp vô hạn.
-- Giả lập S4/điện thoại (`FixtureJourneyTest`, ca `s4-display` và kiểm tra bảng): chữ đen/trắng không khử răng cưa, toàn màn, ô giờ/pin, khung làm mới, đếm trang tự làm mới, đóng thanh khi khóa (không đóng khi hộp thoại của app đang mở), trình đọc không dòng đầu và có tên chương ở trang đầu, các hàng cài đặt không bị cắt, Back từ trình đọc không hỏi thoát. Điện thoại: không có ô trạng thái S4.
+- Giả lập S4/điện thoại (`FixtureJourneyTest`, ca `s4-display` và kiểm tra bảng): chữ đen/trắng có làm mịn (cả chữ đọc, không viền), toàn màn, ô giờ/pin, khung làm mới, đếm trang tự làm mới, đóng thanh khi khóa (không đóng khi hộp thoại của app đang mở), trình đọc không dòng đầu và có tên chương ở trang đầu, các hàng cài đặt không bị cắt, Back từ trình đọc không hỏi thoát. Điện thoại: không có ô trạng thái S4.
 - Chưa kiểm bằng máy: độ chớp thực tế khi kéo thanh hệ thống lúc khóa; chủ sở hữu xác nhận trên S4.

@@ -45,7 +45,7 @@ public final class EinkStyle {
   boolean changed=false;
   if(view instanceof TextView){
    TextView t=(TextView)view;
-   if(t.getPaint().isAntiAlias()){t.getPaint().setAntiAlias(false);changed=true;}
+   if(!t.getPaint().isAntiAlias()){t.getPaint().setAntiAlias(true);changed=true;}
    if(t.getPaint().isSubpixelText()){t.getPaint().setSubpixelText(false);changed=true;}
    float min=MIN_TEXT_SP*t.getResources().getDisplayMetrics().scaledDensity;
    if(t.getTextSize()<min-.5f){t.setTextSize(MIN_TEXT_SP);changed=true;}
@@ -163,11 +163,4 @@ public final class EinkStyle {
  }
  public static boolean ownDialogShowing(){for(View v:dialogs)if(v.isAttachedToWindow())return true;return false;}
 
- /** Reader text stroke on S4: 0 below 20sp, else 0.5px (normal) or 0.3px (thin). */
- public static float readerStroke(Context c,float textSizePx){
-  if(!DeviceProfile.eink(c))return 0;
-  float sp=textSizePx/c.getResources().getDisplayMetrics().scaledDensity;
-  if(sp<20)return 0;
-  return "thin".equals(c.getSharedPreferences("settings",0).getString("reader_weight","normal"))?.3f:.5f;
- }
 }

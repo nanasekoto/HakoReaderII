@@ -1,4 +1,5 @@
 # 1.0.4 · S4 display
+- S4 sau vòng 3: nút quay về luôn nhận chạm (dải vuốt mép, thanh hệ thống nuốt chạm); chữ bật làm mịn, bỏ viền và mục "Độ đậm chữ đọc" để nét đều.
 - S4 vòng 3: mỗi lần chuyển màn chỉ vẽ một lần; thanh hệ thống luôn ẩn; khung nút không dính nhau; trình đọc bỏ Menu và chữ dưới icon, ô vuông, lề trên, dòng cuối chạm đáy trang.
 
 Đo màn S4 rồi áp dụng: chữ và nét không khử răng cưa, chỉ đen trắng (nền nhấn `#CECECE`); toàn màn; giờ/pin/nút làm mới màn trong hàng tiêu đề; tự làm mới sau N trang (mặc định 10); đóng thanh thông báo khi khóa cảm ứng; trình đọc bỏ dòng đầu, tên chương ở trang đầu; danh sách bỏ dòng phụ, phản hồi vào dòng đếm. Sửa rà soát: một nút đóng bảng, ẩn Trước/Sau khi một trang. K60 không đổi. [Chi tiết](docs/S4_DISPLAY_104.md).
