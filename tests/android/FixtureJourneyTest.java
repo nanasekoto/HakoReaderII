@@ -119,6 +119,8 @@ public final class FixtureJourneyTest extends Instrumentation {
    if(!eink)return;
    // Each frame is a panel refresh: a screen change must reach the panel once, already styled (owner saw every screen load twice).
    int homeDraws=draws(()->call0("library"));check(homeDraws==1,"Going to home draws one frame ("+homeDraws+")");
+   {final TextView words=(TextView)field("status");String[] was={""};runOnMainSync(()->{was[0]=String.valueOf(words.getText());words.setText("");});check(tagged(root(),"status_bar")==0,"Empty status strip takes no room");
+    runOnMainSync(()->words.setText("Đang tải"));check(tagged(root(),"status_bar")==1,"Status strip comes back when it has words");runOnMainSync(()->words.setText(was[0]));}
    int shelfDraws=draws(()->call0("bookList",true));check(shelfDraws==1,"Opening the shelf draws one frame ("+shelfDraws+")");
    final View refresh=described(root(),"Làm mới màn");check(refresh!=null,"Header has the screen refresh button");
    final ViewGroup decor=(ViewGroup)root();runOnMainSync(refresh::performClick);final View cover=decor.findViewWithTag(EinkStyle.FLASH_TAG);

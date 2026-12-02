@@ -350,6 +350,10 @@ public class MainActivity extends Activity {
     bottomBar.addView(syncBadge, new LinearLayout.LayoutParams(-2, -2));
 
     root.addView(bottomBar);
+    // S4: the strip takes room only while it has something to say.
+    if(DeviceProfile.eink(this)){bottomBar.setTag("status_bar");final TextView words=status,badge=syncBadge;Runnable fit=()->{boolean show=words.getText().length()>0||(badge.getVisibility()==View.VISIBLE&&badge.getText().length()>0);int want=show?View.VISIBLE:View.GONE;if(bottomBar.getVisibility()!=want)bottomBar.setVisibility(want);};
+      android.text.TextWatcher watch=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence c,int a,int b,int d){}public void onTextChanged(CharSequence c,int a,int b,int d){}public void afterTextChanged(android.text.Editable e){fit.run();}};
+      words.addTextChangedListener(watch);badge.addTextChangedListener(watch);fit.run();}
   }
 
   private final java.util.concurrent.ExecutorService webIo=java.util.concurrent.Executors.newSingleThreadExecutor(),readerIo=java.util.concurrent.Executors.newSingleThreadExecutor(),transferIo=java.util.concurrent.Executors.newSingleThreadExecutor();

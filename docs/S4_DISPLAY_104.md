@@ -48,7 +48,7 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 ## Tối ưu chung (sau vòng 3)
 
 - Đo trên S4 (bản 145): màn chính và trình đọc để yên 20s vẽ 0 khung; lật trang bằng phím 1 khung, ~26ms; hết chương phím tự sang chương sau; mở app ~1,4s.
-- Nhãn đồng bộ không còn đếm giây trên S4 và chỉ đổi khi chữ đổi. Danh sách tập/chương có dòng trang như tủ sách; ký hiệu "(↓✓)" thay bằng "· chưa tải" khi chưa tải. Lưới màn chính không nằm trong khung cuộn khi cỡ chữ hệ thống thường, nên giãn kín.
+- Nhãn đồng bộ không còn đếm giây trên S4 và chỉ đổi khi chữ đổi. Danh sách tập/chương có dòng trang như tủ sách; ký hiệu "(↓✓)" thay bằng "· chưa tải" khi chưa tải. Lưới màn chính không nằm trong khung cuộn khi cỡ chữ hệ thống thường, nên giãn kín. Dải báo trạng thái dưới đáy (đang tải, đã xong) ẩn khi trống, hiện lại khi có chữ; chủ sở hữu chấp nhận nội dung nhích lên xuống khi dải hiện.
 
 ## Kiểm chứng
 
