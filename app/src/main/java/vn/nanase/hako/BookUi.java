@@ -17,6 +17,8 @@ final class BookUi {
   t.setTypeface(Typeface.create("sans-serif",strong?Typeface.BOLD:Typeface.NORMAL));
   t.setPadding(0,dp(c,2),0,dp(c,2));t.setLineSpacing(dp(c,2),1f);return t;
  }
+ /** A fixed number of lines whatever the text length, so every list frame has one size. */
+ static void lines(TextView t,int count){t.setLines(count);t.setEllipsize(android.text.TextUtils.TruncateAt.END);}
  static void gap(LinearLayout parent,int size){View v=new View(parent.getContext());parent.addView(v,new LinearLayout.LayoutParams(1,dp(parent.getContext(),size)));}
  static void divider(LinearLayout parent){Context c=parent.getContext();View line=new View(c);line.setBackgroundColor(DeviceProfile.eink(c)?Color.BLACK:Color.rgb(226,230,231));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,1);lp.setMargins(0,dp(c,10),0,dp(c,10));parent.addView(line,lp);}
  static Flow flow(Context c){return new Flow(c,dp(c,8),dp(c,6));}
