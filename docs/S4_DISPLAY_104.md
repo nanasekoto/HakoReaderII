@@ -32,6 +32,14 @@ Thiết kế: [superpowers/specs/2026-12-02-s4-display-104-design.md](superpower
 - Mọi icon nét 2px; chừa 4dp mép trên, 2dp mép dưới vì viền máy che mép màn.
 - Lưới màn chính giãn kín màn. Hai thanh công cụ đọc có chữ dưới icon và đường viền đen ngăn với chữ truyện.
 
+## Sửa sau ảnh vòng 3
+
+- **Màn vẽ hai lần:** đo trên S4 (`dumpsys gfxinfo`) mỗi lần chuyển màn có 2 khung hình; khung thứ hai do bộ ép chữ S4 đổi cỡ/màu sau khi màn đã vẽ. Giờ bộ ép chạy trước khi vẽ và bỏ khung chưa đúng kiểu; mỗi cửa sổ chỉ một bộ (trước đây mỗi màn thêm một bộ, tích lại). Bảng và hộp thoại ẩn thanh hệ thống trước khi hiện.
+- **Thanh hệ thống:** nếu thanh hiện lại và ở luôn (sau khi chạm hoặc đổi cửa sổ), app ẩn lại ngay.
+- **Khung không dính nhau:** nút và icon vẽ khung lùi vào 3dp, hai nút cạnh nhau cách nhau 6dp; khung icon luôn vuông.
+- **Chữ giao diện nhiều dòng:** giãn dòng 1,2.
+- **Trình đọc:** bỏ nút Menu (thay bằng "Làm mới màn"), bỏ chữ dưới icon, ô vuông; chừa 10dp trên dòng đầu; trang đầy thì phần dư chưa đủ một dòng được chia đều giữa các dòng để dòng cuối chạm đáy.
+
 ## Kiểm chứng
 
 - JVM: `PageBreaks` trang đầu ngắn hơn, mốc vẫn là ranh giới trang, dòng quá cao không lặp vô hạn.

@@ -50,6 +50,9 @@ public final class FixtureJourneyTest extends Instrumentation {
  }
 
  View root(){return activity.getWindow().getDecorView();}
+ /** Runs a MainActivity method on the calling (main) thread. */
+ void call0(String name,Object...values){try{for(Method m:MainActivity.class.getDeclaredMethods())if(m.getName().equals(name)&&m.getParameterTypes().length==values.length){m.setAccessible(true);m.invoke(activity,values);return;}throw new NoSuchMethodException(name);}catch(Exception e){throw new RuntimeException(e);}}
+ Object fieldOf(Object owner,Class<?> type,String name)throws Exception{Field f=type.getDeclaredField(name);f.setAccessible(true);return f.get(owner);}
  void holdVolumeUp(){
   long down=SystemClock.uptimeMillis();
   runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(down,down,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_VOLUME_UP,0)));
@@ -68,7 +71,7 @@ public final class FixtureJourneyTest extends Instrumentation {
   ViewGroup row=(ViewGroup)bottom;for(int n=0;n<row.getChildCount();n++)check(row.getChildAt(n).getHeight()>=target,"Every reader action is visible and touchable");
   int[] a=new int[2],b=new int[2];top.getLocationOnScreen(a);bottom.getLocationOnScreen(b);
   check(a[1]+top.getHeight()<=b[1],"Reader toolbars do not overlap each other");
-  check(page.getInt(reader)==before,"Showing tools does not repaginate or move the reader");if(eink)check(tagged(top,"tool_label")==6&&tagged(bottom,"tool_label")==6,"Each S4 reader tool shows a word under its icon");shot("reader-tools");
+  check(page.getInt(reader)==before,"Showing tools does not repaginate or move the reader");if(eink){check(tagged(top,"tool_label")==0&&tagged(bottom,"tool_label")==0,"S4 reader tools are icons only");check(squareCells(top)==6&&squareCells(bottom)==6,"S4 reader tools are six square cells per bar");check(described(top,"Menu đọc")==null&&described(top,"Làm mới màn")!=null,"S4 reader bar has screen refresh instead of the menu");}shot("reader-tools");
   call("hideToolbar",new Class<?>[]{});check(top.getVisibility()==View.GONE&&bottom.getVisibility()==View.GONE,"Both reading toolbars dismiss together");
   check(page.getInt(reader)==before,"Hiding tools preserves the page");
  }
@@ -78,6 +81,8 @@ public final class FixtureJourneyTest extends Instrumentation {
  // S4 1.0.4 (docs/superpowers/specs/2026-12-02-s4-display-104-design.md): ink, full screen, refresh, shade, reader layout A.
  int inkFaults(View v){int bad=0;if(v.getVisibility()!=View.VISIBLE)return 0;if(v instanceof TextView){TextView t=(TextView)v;int c=t.getCurrentTextColor();float min=EinkStyle.MIN_TEXT_SP*t.getResources().getDisplayMetrics().scaledDensity-.5f;if(t.getText().length()>0&&(t.getPaint().isAntiAlias()||t.getTextSize()<min||(c!=android.graphics.Color.BLACK&&c!=android.graphics.Color.WHITE))){bad++;report("INK "+t.getText()+" aa="+t.getPaint().isAntiAlias()+" size="+t.getTextSize()+" color="+Integer.toHexString(c));}}if(v instanceof ViewGroup)for(int n=0;n<((ViewGroup)v).getChildCount();n++)bad+=inkFaults(((ViewGroup)v).getChildAt(n));return bad;}
  View described(View v,String label){CharSequence said=v.getContentDescription();if(said!=null&&label.contentEquals(said)&&v.isShown())return v;if(v instanceof ViewGroup)for(int n=0;n<((ViewGroup)v).getChildCount();n++){View f=described(((ViewGroup)v).getChildAt(n),label);if(f!=null)return f;}return null;}
+ int squareCells(View bar){int n=0;ViewGroup row=(ViewGroup)((ViewGroup)bar).getChildAt(((ViewGroup)bar).getChildCount()-1);for(int i=0;i<row.getChildCount();i++){View c=row.getChildAt(i);if(Math.abs(c.getWidth()-c.getHeight())<=2)n++;else report("CELL "+c.getContentDescription()+" "+c.getWidth()+"x"+c.getHeight());}return n;}
+ int draws(Runnable change)throws Exception{final int[] n={0};final View decor=root();ViewTreeObserver.OnDrawListener l=()->n[0]++;runOnMainSync(()->decor.getViewTreeObserver().addOnDrawListener(l));runOnMainSync(change);waitForIdleSync();SystemClock.sleep(800);waitForIdleSync();runOnMainSync(()->decor.getViewTreeObserver().removeOnDrawListener(l));return n[0];}
  int tagged(View v,String tag){int n=tag.equals(v.getTag())&&v.isShown()?1:0;if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)n+=tagged(((ViewGroup)v).getChildAt(i),tag);return n;}
  int displayHeight(){android.util.DisplayMetrics m=new android.util.DisplayMetrics();activity.getDisplay().getRealMetrics(m);return m.heightPixels;}
  int intField(Object owner,Class<?> type,String name)throws Exception{Field f=type.getDeclaredField(name);f.setAccessible(true);return f.getInt(owner);}
@@ -112,6 +117,9 @@ public final class FixtureJourneyTest extends Instrumentation {
    call("bookList",new Class<?>[]{boolean.class},false);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);screenChecks("recent","Vừa đọc");
    call("bookList",new Class<?>[]{boolean.class},true);waitFor(()->field("currentList")!=null&&((ListView)field("currentList")).getCount()>0);screenChecks("shelf","Tủ sách");
    if(!eink)return;
+   // Each frame is a panel refresh: a screen change must reach the panel once, already styled (owner saw every screen load twice).
+   int homeDraws=draws(()->call0("library"));check(homeDraws==1,"Going to home draws one frame ("+homeDraws+")");
+   int shelfDraws=draws(()->call0("bookList",true));check(shelfDraws==1,"Opening the shelf draws one frame ("+shelfDraws+")");
    final View refresh=described(root(),"Làm mới màn");check(refresh!=null,"Header has the screen refresh button");
    final ViewGroup decor=(ViewGroup)root();runOnMainSync(refresh::performClick);final View cover=decor.findViewWithTag(EinkStyle.FLASH_TAG);
    check(cover!=null&&flashColor(cover)==android.graphics.Color.BLACK,"Refresh starts with a black frame");
@@ -121,6 +129,7 @@ public final class FixtureJourneyTest extends Instrumentation {
    try{
     call("openChapter",new Class<?>[]{String.class,String.class},"truyen-999910","truyen-999910-2");waitFor(()->field("nativeReader")!=null);final NativeReader reader=(NativeReader)field("nativeReader");waitFor(()->reader.getHeight()>0);waitForIdleSync();
     check(intField(reader,NativeReader.class,"headerHeight")==0,"S4 reader has no header line");
+    check(intField(reader,NativeReader.class,"topGap")>0,"S4 reader keeps room above the first line");
     check(root().getHeight()==displayHeight(),"S4 reader uses the whole screen");
     runOnMainSync(()->reader.jump(false));waitForIdleSync();
     check(intField(reader,NativeReader.class,"titleBand")>0&&intField(reader,NativeReader.class,"page")==0,"Chapter title is drawn on the chapter's first page");shot("reader-first-page");
@@ -128,7 +137,8 @@ public final class FixtureJourneyTest extends Instrumentation {
     p.edit().putInt("eink_refresh_pages",3).commit();setInt("refreshTurns",0);int flashes=0;
     for(int turn=1;turn<=3;turn++){runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_VOLUME_DOWN)));runOnMainSync(()->activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_VOLUME_DOWN)));waitForIdleSync();if(decor.findViewWithTag(EinkStyle.FLASH_TAG)!=null)flashes++;if(turn<3)check((Integer)field("refreshTurns")==turn,"Page turn "+turn+" is counted");}
     check(flashes==1&&(Integer)field("refreshTurns")==0,"Every N page turns give exactly one automatic refresh (flashes="+flashes+", counter="+field("refreshTurns")+", page="+intField(reader,NativeReader.class,"page")+")");
-    check(intField(reader,NativeReader.class,"page")>0,"Later pages are reached");waitFor(()->decor.findViewWithTag(EinkStyle.FLASH_TAG)==null);shot("reader-later-page");
+    check(intField(reader,NativeReader.class,"page")>0,"Later pages are reached");
+    {java.util.List<Integer> at=pagesOf(reader);int pg=intField(reader,NativeReader.class,"page");if(pg+1<at.size()){android.text.Layout lay=(android.text.Layout)fieldOf(reader,NativeReader.class,"layout");int first=at.get(pg),end=at.get(pg+1);int room=reader.getHeight()-intField(reader,NativeReader.class,"footerHeight")-intField(reader,NativeReader.class,"topGap");float spread=reader.lineSpread(first,end,room);float last=lay.getLineBottom(end-1)-lay.getLineTop(first)+spread*(end-first-1);check(last>=room-1&&last<=room+0.5f,"A full page ends on the bottom edge (last="+last+", room="+room+", spread="+spread+")");}}waitFor(()->decor.findViewWithTag(EinkStyle.FLASH_TAG)==null);shot("reader-later-page");
     call("toggleTouchLock",new Class<?>[]{});
     try{
      shadeCase(true,"Locked: losing focus to the shade closes it");

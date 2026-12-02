@@ -34,31 +34,48 @@ public final class EinkStyle {
  public static final int REFRESH_ICON=25;
 
  /** Text without anti-aliasing and only black or white ink. Safe to call repeatedly. */
+ /** Line height for interface text with more than one line: 1.0 packed two-line titles together on the panel (owner photos). */
+ public static final float UI_LINE=1.2f;
  public static void apply(View view){
   if(view==null||!DeviceProfile.eink(view.getContext()))return;
   applyTree(view);
  }
- private static void applyTree(View view){
+ /** True when something changed, so the caller can skip drawing the stale frame. */
+ static boolean applyTree(View view){
+  boolean changed=false;
   if(view instanceof TextView){
    TextView t=(TextView)view;
-   if(t.getPaint().isAntiAlias())t.getPaint().setAntiAlias(false);
-   if(t.getPaint().isSubpixelText())t.getPaint().setSubpixelText(false);
+   if(t.getPaint().isAntiAlias()){t.getPaint().setAntiAlias(false);changed=true;}
+   if(t.getPaint().isSubpixelText()){t.getPaint().setSubpixelText(false);changed=true;}
    float min=MIN_TEXT_SP*t.getResources().getDisplayMetrics().scaledDensity;
-   if(t.getTextSize()<min-.5f)t.setTextSize(MIN_TEXT_SP);
+   if(t.getTextSize()<min-.5f){t.setTextSize(MIN_TEXT_SP);changed=true;}
    int color=t.getCurrentTextColor();
-   if(color!=Color.BLACK&&color!=Color.WHITE)t.setTextColor(isLight(color)?Color.WHITE:Color.BLACK);
+   if(color!=Color.BLACK&&color!=Color.WHITE){t.setTextColor(isLight(color)?Color.WHITE:Color.BLACK);changed=true;}
+   if(t.getMaxLines()!=1&&t.getLineSpacingMultiplier()==1f&&t.getLineSpacingExtra()==0f){t.setLineSpacing(0,UI_LINE);changed=true;}
   }
-  if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int n=0;n<g.getChildCount();n++)applyTree(g.getChildAt(n));}
+  if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int n=0;n<g.getChildCount();n++)changed|=applyTree(g.getChildAt(n));}
+  return changed;
  }
  /** Light text only exists on dark badges; everything else becomes black. */
  private static boolean isLight(int color){return (Color.red(color)+Color.green(color)+Color.blue(color))/3>=200;}
 
- /** Keeps {@link #apply} true for views added later (lists, async screens). */
+ private static final java.util.Set<View> watched=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+ /**
+  * Keeps {@link #apply} true for views added later (lists, async screens). Runs before each draw and drops a frame
+  * that would show the unstyled screen: on e-ink every frame is a panel refresh, and fixing the text after the first
+  * draw made each screen appear twice (measured on the S4: two frames per screen change).
+  * Call it with a window's decor view; one listener per window.
+  */
  public static void watch(View root){
   if(root==null||!DeviceProfile.eink(root.getContext()))return;
   apply(root);
-  root.getViewTreeObserver().addOnGlobalLayoutListener(()->applyTree(root));
+  if(!watched.add(root))return;
+  final int[] row={0};
+  // At most two frames are dropped in a row, so a view that keeps changing itself can never stop the screen from drawing.
+  root.getViewTreeObserver().addOnPreDrawListener(()->{if(!applyTree(root)||row[0]>=2){row[0]=0;return true;}row[0]++;restyled++;return false;});
  }
+ /** Frames skipped because the screen was not styled yet (tests read it). */
+ static int restyled;
 
  public static float iconStroke(Context c,int kind,float scale){
   // 1px looked best for lone lines, but inside a 24px icon it reads as gray on the panel (owner photos, 2026-12-02): every icon 2px.
@@ -75,12 +92,23 @@ public final class EinkStyle {
    window.setDecorFitsSystemWindows(false);
    WindowInsetsController ic=window.getInsetsController();
    if(ic==null)return;
-   ic.hide(WindowInsets.Type.statusBars()|WindowInsets.Type.navigationBars());
    ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+   ic.hide(WindowInsets.Type.statusBars()|WindowInsets.Type.navigationBars());
+   // A tap or a focus change brought the bars back for good on the S4 (owner photo): hide them again whenever they stay.
+   View decor=window.getDecorView();
+   if(barGuards.add(decor))decor.setOnApplyWindowInsetsListener((v,insets)->{
+    if(insets.isVisible(WindowInsets.Type.statusBars())||insets.isVisible(WindowInsets.Type.navigationBars())){barReturns++;v.post(()->{WindowInsetsController again=v.getWindowInsetsController();if(again!=null)again.hide(WindowInsets.Type.statusBars()|WindowInsets.Type.navigationBars());});}
+    return v.onApplyWindowInsets(insets);
+   });
   }else{
    window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
   }
  }
+
+ private static final java.util.Set<View> barGuards=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+ static int barReturns;
+ /** Square frame drawn inside a control, with this much room on each side so neighbours never share a line. */
+ public static int frameGap(Context c){return Math.round(3*c.getResources().getDisplayMetrics().density);}
 
  /** "15:23 · 87%", read when a screen is built; never on a timer (each redraw costs power on e-ink). */
  public static String deviceStatus(Context c){
