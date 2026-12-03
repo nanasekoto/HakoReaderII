@@ -210,21 +210,9 @@ public final class Repository {
   }
 
   public static Store.Book add(Context c, String url) throws Exception {
-    String u = HakoParser.storyUrl(url);
-    String id = HakoParser.storyId(u);
-    if (id.isEmpty()) throw new IOException("Dán URL truyện hoặc chương từ docln.sbs");
-    allowed(c);
-    if(ServerSource.available(c)){try{Store.Book book=ServerSource.catalog(c,u,false);String cid=HakoParser.chapterId(url);if(!cid.isEmpty()&&Store.get(c).chapter(book.id,cid)!=null)Store.get(c).selectChapter(book.id,cid);return Store.get(c).book(book.id);}catch(Exception e){ServerSource.failed(c,e);}}
-    String html = page(u, true);
-    Store s = Store.get(c);
-    s.putBook(new HakoParser.Link(id, HakoParser.title(html, u), u));
-    List<HakoParser.Link> list = HakoParser.chapters(html, u);
-    if (list.isEmpty())
-      throw new IOException("Chưa lấy được mục lục. HAKO có thể đã đổi cấu trúc.");
-    s.catalog(id, list);
-    String cid = HakoParser.chapterId(url);
-    if (!cid.isEmpty() && s.chapter(id, cid) != null) s.selectChapter(id, cid);
-    return s.book(id);
+    BookSource source = Sources.forUrl(url);
+    if (source == null) throw new IOException("Dán URL truyện hoặc chương từ docln.sbs");
+    return source.add(c, url);
   }
 
   /** Shelf failure must not suppress per-title read verification; preserve the shelf exception. */
@@ -256,12 +244,7 @@ public final class Repository {
     prefs.edit().putBoolean("catalog_failed_"+b.id,true).commit();
     allowed(c);
     String shelfKey=c.getSharedPreferences("settings",0).getString("shelf_key_"+b.id,"");
-    if(ServerSource.available(c)){try{ServerSource.catalog(c,b.url,force);catalogVerified(c,b.id,shelfKey);LibraryState.changed(c,b.id,true);return;}catch(Exception e){ServerSource.failed(c,e);}}
-    String html = page(b.url, true);
-    List<HakoParser.Link> ls = HakoParser.chapters(html, b.url);
-    if (ls.isEmpty()) throw new IOException("Mục lục trống: " + b.title);
-    Store.get(c).catalog(b.id, ls);
-    Store.get(c).establishReadBaseline(b.id);
+    Sources.forBook(b.id).refreshCatalog(c,b,force);
     catalogVerified(c,b.id,shelfKey);
     LibraryState.changed(c,b.id,true);
   }
