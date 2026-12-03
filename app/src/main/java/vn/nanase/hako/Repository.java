@@ -210,21 +210,9 @@ public final class Repository {
   }
 
   public static Store.Book add(Context c, String url) throws Exception {
-    String u = HakoParser.storyUrl(url);
-    String id = HakoParser.storyId(u);
-    if (id.isEmpty()) throw new IOException("Dán URL truyện hoặc chương từ docln.sbs");
-    allowed(c);
-    if(ServerSource.available(c)){try{Store.Book book=ServerSource.catalog(c,u,false);String cid=HakoParser.chapterId(url);if(!cid.isEmpty()&&Store.get(c).chapter(book.id,cid)!=null)Store.get(c).selectChapter(book.id,cid);return Store.get(c).book(book.id);}catch(Exception e){ServerSource.failed(c,e);}}
-    String html = page(u, true);
-    Store s = Store.get(c);
-    s.putBook(new HakoParser.Link(id, HakoParser.title(html, u), u));
-    List<HakoParser.Link> list = HakoParser.chapters(html, u);
-    if (list.isEmpty())
-      throw new IOException("Chưa lấy được mục lục. HAKO có thể đã đổi cấu trúc.");
-    s.catalog(id, list);
-    String cid = HakoParser.chapterId(url);
-    if (!cid.isEmpty() && s.chapter(id, cid) != null) s.selectChapter(id, cid);
-    return s.book(id);
+    BookSource source = Sources.forUrl(url);
+    if (source == null) throw new IOException("Dán URL truyện hoặc chương từ docln.sbs");
+    return source.add(c, url);
   }
 
   /** Shelf failure must not suppress per-title read verification; preserve the shelf exception. */
@@ -256,12 +244,7 @@ public final class Repository {
     prefs.edit().putBoolean("catalog_failed_"+b.id,true).commit();
     allowed(c);
     String shelfKey=c.getSharedPreferences("settings",0).getString("shelf_key_"+b.id,"");
-    if(ServerSource.available(c)){try{ServerSource.catalog(c,b.url,force);catalogVerified(c,b.id,shelfKey);LibraryState.changed(c,b.id,true);return;}catch(Exception e){ServerSource.failed(c,e);}}
-    String html = page(b.url, true);
-    List<HakoParser.Link> ls = HakoParser.chapters(html, b.url);
-    if (ls.isEmpty()) throw new IOException("Mục lục trống: " + b.title);
-    Store.get(c).catalog(b.id, ls);
-    Store.get(c).establishReadBaseline(b.id);
+    Sources.forBook(b.id).refreshCatalog(c,b,force);
     catalogVerified(c,b.id,shelfKey);
     LibraryState.changed(c,b.id,true);
   }
@@ -285,13 +268,13 @@ public final class Repository {
     contentLock.readLock().lock();try{synchronized(owner.lock){downloadChapter(ctx,c,force,imagesOnly);}}finally{contentLock.readLock().unlock();synchronized(chapterOwners){if(--owner.users==0)chapterOwners.remove(c.id);}}
   }
   private static void downloadChapter(Context ctx,Store.Chapter c,boolean force,boolean imagesOnly) throws Exception {
-    Store s = Store.get(ctx);
+    Store s = Store.get(ctx);BookSource source=Sources.forBook(c.book);
     if(imagesOnly&&!DeviceProfile.images(ctx))return;
     boolean cachedContent=s.readable(c.id);
     if(!force&&s.cachedIllustration(c.id)){UpdateReport.log(ctx,c.title+": giữ minh họa đã lưu · không tải lại trang");return;}
-    if(!CachePolicy.shouldFetch(cachedContent,force)){if(!c.ready)s.state(c.id,true,c.error);ServerSource.repairCachedImages(ctx,c);return;}
+    if(!CachePolicy.shouldFetch(cachedContent,force)){if(!c.ready)s.state(c.id,true,c.error);source.repairImages(ctx,c);return;}
     allowed(ctx);
-    if(ServerSource.available(ctx)){try{ServerSource.download(ctx,c,force,imagesOnly);return;}catch(ServerSource.PendingImages e){throw e;}catch(InterruptedIOException e){throw e;}catch(Exception e){ServerSource.failed(ctx,e);}}
+    if(source.deliverChapter(ctx,c,force,imagesOnly))return;
     long pause=Math.max(0,1500-(android.os.SystemClock.elapsedRealtime()-lastNetwork));
     if(pause>0&&!c.book.equals(activeBook))Thread.sleep(pause);
     lastNetwork=android.os.SystemClock.elapsedRealtime();
@@ -313,7 +296,7 @@ public final class Repository {
         if(retry)content=cached;
       }
     }
-    if(content.isEmpty())content=HakoParser.content(RenderedPage.chapter(ctx,c.url), c.url);
+    if(content.isEmpty())content=source.chapterHtml(ctx,c);
     s.classify(c.id,content);
     if(s.illustration(c.id))ctx.getSharedPreferences("settings",0).edit().putBoolean("illustration_attempted_"+c.id,true).commit();
     Document d = Jsoup.parseBodyFragment(content);
