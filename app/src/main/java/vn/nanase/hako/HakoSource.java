@@ -2,6 +2,7 @@ package vn.nanase.hako;
 
 import android.content.Context;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.List;
 
 /** Hako (docln/hako): Ubuntu server first, then the direct Gecko/WebView path. */
@@ -39,16 +40,18 @@ final class HakoSource implements BookSource {
     Store.get(c).establishReadBaseline(b.id);
   }
 
+  /** Stop (InterruptedIOException) and "images still preparing" must reach the caller unchanged. */
   @Override public boolean deliverChapter(Context c, Store.Chapter ch, boolean force, boolean imagesOnly) throws Exception {
-    throw new UnsupportedOperationException();
+    if(!ServerSource.available(c))return false;
+    try{ServerSource.download(c,ch,force,imagesOnly);return true;}catch(ServerSource.PendingImages e){throw e;}catch(InterruptedIOException e){throw e;}catch(Exception e){ServerSource.failed(c,e);return false;}
   }
 
   @Override public String chapterHtml(Context c, Store.Chapter ch) throws Exception {
-    throw new UnsupportedOperationException();
+    return HakoParser.content(RenderedPage.chapter(c,ch.url), ch.url);
   }
 
   @Override public void repairImages(Context c, Store.Chapter ch) {
-    throw new UnsupportedOperationException();
+    ServerSource.repairCachedImages(c,ch);
   }
 
   @Override public String markRead(Context c, String bookId) throws Exception {
