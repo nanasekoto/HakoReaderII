@@ -33,6 +33,8 @@ Phiên Hako trên Ubuntu phục vụ chế độ server. Phiên trực tiếp c�
 ## Đọc và chuyển máy
 
 - S4: volume lật trang/phân màn; giữ khoảng700ms khóa/mở cảm ứng. Phím nguồn thuộc hệ thống.
+- S4 chạy toàn màn; giờ, pin và nút **Làm mới màn** (xóa bóng mờ: chớp đen rồi trắng) ở hàng tiêu đề; trong trình đọc giờ/pin ở dòng cuối, **Làm mới màn** trong menu đọc. Màn tự làm mới sau 10 trang; đổi 5/20 hoặc tắt ở **Hiển thị & thao tác đọc**, cùng chỗ với **Độ đậm chữ đọc** (Vừa/Mảnh).
+- Khi khóa cảm ứng, kéo thanh thông báo xuống sẽ bị đóng lại ngay. Hệ thống không cho app chặn hẳn nên thanh có thể chớp hiện rồi tắt.
 - K60: chọn cuộn hoặc phân trang trong thiết lập đọc; vuốt ngang chuyển chương theo cấu hình. Công cụ đọc có mục lục, font, tìm nội dung, đánh dấu và ảnh.
 - Font/thao tác đọc tách khỏi cài đặt tải/nguồn của app.
 - Chuyển máy: rời chương → chờ **Đã gửi vị trí** → máy kia bấm **Đọc tiếp**. Đồng bộ đoạn/ký tự, không phải số trang vật lý.

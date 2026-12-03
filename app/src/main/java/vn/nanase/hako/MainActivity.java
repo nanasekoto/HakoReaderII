@@ -46,10 +46,13 @@ public class MainActivity extends Activity {
   private ArrayAdapter<Store.Book> activeLibraryAdapter;
   private final Runnable libraryClock=new Runnable(){public void run(){
     if(isFinishing()||isDestroyed())return;
-    if(listLoadStatus!=null&&SystemClock.elapsedRealtime()>=libraryActionUntil&&libraryLoading&&!Repository.busy.get()&&!Repository.pendingAll)listLoadStatus.setText("Đọc dữ liệu cục bộ · "+((SystemClock.elapsedRealtime()-libraryLoadStarted)/1000)+"s · Giao diện vẫn dùng bản đã lưu");
-    if(status!=null&&(Repository.busy.get()||Repository.pendingAll))status.setText(Repository.status+" · "+Math.max(0,(SystemClock.elapsedRealtime()-Repository.stageStarted)/1000)+"s");
+    // S4: no running seconds; a label changes only when its words change, so a still screen stays still.
+    boolean eink=DeviceProfile.eink(MainActivity.this);
+    if(listLoadStatus!=null&&SystemClock.elapsedRealtime()>=libraryActionUntil&&libraryLoading&&!Repository.busy.get()&&!Repository.pendingAll)setIfChanged(listLoadStatus,"Đọc dữ liệu cục bộ"+(eink?"":" · "+((SystemClock.elapsedRealtime()-libraryLoadStarted)/1000)+"s")+" · Giao diện vẫn dùng bản đã lưu");
+    if(status!=null&&(Repository.busy.get()||Repository.pendingAll))setIfChanged(status,Repository.status+(eink?"":" · "+Math.max(0,(SystemClock.elapsedRealtime()-Repository.stageStarted)/1000)+"s"));
     if(libraryLoading||Repository.busy.get()||Repository.pendingAll)libraryHandler.postDelayed(this,DeviceProfile.eink(MainActivity.this)?5000:1000);
   }};
+  private static void setIfChanged(TextView t,String value){if(!value.contentEquals(t.getText()))t.setText(value);}
   private void reloadLibrary(boolean force,Runnable after){
     if(!force&&readyLibrary!=null){if(after!=null)after.run();return;}
     if(after!=null)libraryLoaded=after;
@@ -121,7 +124,7 @@ public class MainActivity extends Activity {
   }
   private Runnable importedFontDraft;private Dialog fontImportPanel;
   private String libraryActionText="";private long libraryActionUntil;
-  private void showActionFeedback(String text){if(nativeReader!=null)nativeReader.setNotice(text);else if(listLoadStatus!=null)listLoadStatus.setText(text);else if(status!=null)status.setText(text);}
+  private void showActionFeedback(String text){if(nativeReader!=null)nativeReader.setNotice(text);else if(libraryCounter!=null){counterNote=text==null?"":text;updateCounter();}else if(listLoadStatus!=null)listLoadStatus.setText(text);else if(status!=null)status.setText(text);}
   private void libraryAction(String begun,Callable<?> work,String finished){final int token=generation;final String affected=bookId;final boolean detail=storyInformation,chapterScreen=!chapterId.isEmpty();final String section=tocSection;final int first=currentList==null?0:currentList.getFirstVisiblePosition(),offset=currentList==null||currentList.getChildAt(0)==null?0:currentList.getChildAt(0).getTop();final StoryInfo previousInfo=currentStoryInfo;libraryActionText=begun;libraryActionUntil=Long.MAX_VALUE;showActionFeedback(begun);
     io.execute(()->{String result;TocState.Entry fresh=null;List<VolumeGroup> groups=null;StoryInfo info=null;try{work.call();readyLibrary=LibraryState.refresh(this);if(!affected.isEmpty()&&!chapterScreen){fresh=TocState.peek(affected);if(fresh==null)fresh=TocState.refresh(this,affected);groups=preparedGroups(fresh);if(detail)try{info=StoryInfo.load(this,affected);}catch(Exception missing){Diagnostics.failure("info.restore",missing);}}result=finished;}catch(Exception error){result="Không hoàn tất: "+error.getMessage();}final String end=result;final TocState.Entry entry=fresh;final List<VolumeGroup> prepared=groups;final StoryInfo story=info!=null?info:previousInfo;
       runOnUiThread(()->{if(token!=generation)return;libraryActionText=end;libraryActionUntil=SystemClock.elapsedRealtime()+15000;if(entry!=null){tocEntry=entry;tocGroups=prepared;if(detail&&story!=null)renderStoryInfo(story,entry.book);else if(section!=null&&!section.isEmpty()){VolumeGroup selected=null;for(VolumeGroup g:prepared)if(g.name.equals(section))selected=g;if(selected!=null){tocSection=selected.name;renderVolumeChapters(entry.book,selected,entry.chapters,entry.read,selected.readSummary);}else renderContents(entry.book,entry.chapters,prepared);}else renderContents(entry.book,entry.chapters,prepared);if(currentList!=null)currentList.setSelectionFromTop(first,offset);}else refreshLibraryView();showActionFeedback(end);});
@@ -129,6 +132,8 @@ public class MainActivity extends Activity {
 
   private void addLibraryLoadStatus(LinearLayout header){
     listLoadStatus=new TextView(this);
+    // S4 1.0.4: no separate status line; feedback joins the page counter (showActionFeedback), load timing stays in the report.
+    if(DeviceProfile.eink(this)){status=listLoadStatus;return;}
     listLoadStatus.setText(android.os.SystemClock.elapsedRealtime()<libraryActionUntil?libraryActionText:Repository.busy.get()||Repository.pendingAll?Repository.status:
       readyLibrary==null?"Đang chuẩn bị dữ liệu cục bộ":"Thư viện sẵn · chuẩn bị "+readyLibrary.loadMillis+"ms");
     listLoadStatus.setTextSize(12f);listLoadStatus.setTextColor(MUTED);
@@ -205,7 +210,7 @@ public class MainActivity extends Activity {
             if(i.getBooleanExtra("books_changed",false)&&!bookId.isEmpty()&&chapterId.isEmpty()&&currentList!=null&&currentList.getAdapter() instanceof BaseAdapter)((BaseAdapter)currentList.getAdapter()).notifyDataSetChanged();
             if (syncBadge != null) {
               syncBadge.setVisibility(Repository.isSyncing?View.VISIBLE:View.GONE);
-              syncBadge.setText(Repository.isSyncing ? ("⤓ " + Repository.syncPct + "%") : (Repository.syncPct >= 100 ? "✓ Xong" : "Ⅱ"));
+              syncBadge.setText(Repository.isSyncing ? ("⤓ " + Repository.syncPct + "%") : (Repository.syncPct >= 100 ? "✓ Xong" : ""));
             }
             if (nativeReader != null) {
               nativeReader.setSyncStatus(Repository.isSyncing, Repository.syncPct);
@@ -229,6 +234,15 @@ public class MainActivity extends Activity {
     root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){root.getViewTreeObserver().removeOnPreDrawListener(this);Diagnostics.elapsed("startup.first_layout",boot);return true;}});
   }
 
+  /** Package-private for FixtureJourneyTest: how many times the shade was closed while locked. */
+  int shadeCollapses;
+  /** Page turns since the last automatic S4 refresh; package-private for FixtureJourneyTest. */
+  int refreshTurns;
+  /** S4: every eink_refresh_pages page turns (default 10, 0 = off) clear ghosting with one flash. */
+  void pageTurned(){if(!DeviceProfile.eink(this))return;int every=prefs.getInt("eink_refresh_pages",10);if(every<=0){refreshTurns=0;return;}if(++refreshTurns>=every){refreshTurns=0;EinkStyle.flash(this);}}
+  /** S4: time, battery and refresh go into the header row right after its title; nothing on the phone. */
+  private void addDeviceStatus(LinearLayout header){addDeviceStatus(header,true);}
+  private void addDeviceStatus(LinearLayout header,boolean withText){View cell=EinkStyle.statusCell(this,()->EinkStyle.flash(this),withText);if(cell==null)return;int at=header.getChildCount();for(int n=0;n<header.getChildCount();n++){ViewGroup.LayoutParams lp=header.getChildAt(n).getLayoutParams();if(lp instanceof LinearLayout.LayoutParams&&((LinearLayout.LayoutParams)lp).weight>0){at=n+1;break;}}header.addView(cell,at,new LinearLayout.LayoutParams(-2,-2));}
   private int dp(int x) {
     return (int) (getResources().getDisplayMetrics().density * x + .5f);
   }
@@ -264,7 +278,7 @@ public class MainActivity extends Activity {
     btnBg.setColor(Color.WHITE);
     btnBg.setStroke(dp(1), DeviceProfile.eink(MainActivity.this)?Color.BLACK:Color.rgb(220,225,228));
     btnBg.setCornerRadius(dp(DeviceProfile.eink(this)?6:12));
-    b.setBackground(btnBg);
+    if(DeviceProfile.eink(this)){int g=EinkStyle.frameGap(this);b.setBackground(new android.graphics.drawable.InsetDrawable(btnBg,g,g,g,g));b.setPadding(dp(12),dp(6),dp(12),dp(6));}else b.setBackground(btnBg);
     b.setStateListAnimator(null);
     b.setOnClickListener(v -> r.run());
     return b;
@@ -283,7 +297,7 @@ public class MainActivity extends Activity {
     caughtUpPrompt=false; caughtUpBook=null;
     cancelLockKey();
     homeBookTitle=null;homeBookHint=null;homeSummary=null;homeSyncState=null;homeSourceBadge=null;
-    currentList=null; currentScroll=null; status=null;listLoadStatus=null;libraryMetadata=null;activeLibraryAdapter=null;activeLibraryBooks=null;libraryListMode=0;
+    currentList=null; currentScroll=null; status=null;listLoadStatus=null;libraryMetadata=null;libraryCounter=null;counterList=null;counterNote="";activeLibraryAdapter=null;activeLibraryBooks=null;libraryListMode=0;
     nativeReader=null;ServerBridge.activeBook="";
     readerReady = false;
     topBar = null; bar = null; boundaryPrompt = null; boundaryDir = 0; syncBadge = null;
@@ -295,6 +309,7 @@ public class MainActivity extends Activity {
     FrameLayout shell=new FrameLayout(this);
     shell.addView(root,new FrameLayout.LayoutParams(-1,-1));
     setContentView(shell);
+    EinkStyle.watch(getWindow().getDecorView());EinkStyle.immersive(getWindow());
     root.requestFocus();
   }
 
@@ -321,7 +336,7 @@ public class MainActivity extends Activity {
     bottomBar.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
 
     syncBadge = new TextView(this);
-    syncBadge.setText(Repository.isSyncing ? ("⤓ " + Repository.syncPct + "%") : (Repository.syncPct >= 100 ? "✓ Xong" : "Ⅱ"));
+    syncBadge.setText(Repository.isSyncing ? ("⤓ " + Repository.syncPct + "%") : (Repository.syncPct >= 100 ? "✓ Xong" : ""));
     syncBadge.setTextSize(13);
     syncBadge.setTypeface(UI_MEDIUM);
     syncBadge.setTextColor(Color.BLACK);
@@ -335,6 +350,10 @@ public class MainActivity extends Activity {
     bottomBar.addView(syncBadge, new LinearLayout.LayoutParams(-2, -2));
 
     root.addView(bottomBar);
+    // S4: the strip takes room only while it has something to say.
+    if(DeviceProfile.eink(this)){bottomBar.setTag("status_bar");final TextView words=status,badge=syncBadge;Runnable fit=()->{boolean show=words.getText().length()>0||(badge.getVisibility()==View.VISIBLE&&badge.getText().length()>0);int want=show?View.VISIBLE:View.GONE;if(bottomBar.getVisibility()!=want)bottomBar.setVisibility(want);};
+      android.text.TextWatcher watch=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence c,int a,int b,int d){}public void onTextChanged(CharSequence c,int a,int b,int d){}public void afterTextChanged(android.text.Editable e){fit.run();}};
+      words.addTextChangedListener(watch);badge.addTextChangedListener(watch);fit.run();}
   }
 
   private final java.util.concurrent.ExecutorService webIo=java.util.concurrent.Executors.newSingleThreadExecutor(),readerIo=java.util.concurrent.Executors.newSingleThreadExecutor(),transferIo=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -357,9 +376,9 @@ public class MainActivity extends Activity {
     leaveReader();reset();bookId="";chapterId="";
     reloadLibrary(false,null);
     LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);
-    heading.addView(text("HAKO POCKET",20),new LinearLayout.LayoutParams(0,-2,1));
-    Button report=button("Báo cáo",this::reportDialog);report.setTextSize(13);report.setPadding(dp(4),0,dp(4),0);report.setContentDescription("Gửi báo cáo");heading.addView(report,new LinearLayout.LayoutParams(dp(82),dp(48)));root.addView(heading);
-    Button sourceBadge=button(sourceLabel(),this::connectionSettings);homeSourceBadge=sourceBadge;sourceBadge.setTextSize(12);sourceBadge.setSingleLine(true);sourceBadge.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(sourceBadge,new LinearLayout.LayoutParams(-1,dp(48)));
+    boolean einkHome=DeviceProfile.eink(this);TextView appName=text("HAKO POCKET",einkHome?18:20);if(einkHome)appName.setSingleLine(true);heading.addView(appName,new LinearLayout.LayoutParams(0,-2,1));
+    Button report=button("Báo cáo",this::reportDialog);report.setTextSize(einkHome?14:13);report.setPadding(dp(4),0,dp(4),0);report.setContentDescription("Gửi báo cáo");heading.addView(report,new LinearLayout.LayoutParams(dp(einkHome?72:82),dp(48)));addDeviceStatus(heading,false);root.addView(heading);
+    Button sourceBadge=button(sourceLabel(),this::connectionSettings);homeSourceBadge=sourceBadge;sourceBadge.setTextSize(12);sourceBadge.setSingleLine(true);sourceBadge.setEllipsize(android.text.TextUtils.TruncateAt.END);if(einkHome){LinearLayout sourceRow=new LinearLayout(this);sourceRow.setGravity(Gravity.CENTER_VERTICAL);sourceRow.addView(sourceBadge,new LinearLayout.LayoutParams(0,dp(48),1));sourceRow.addView(EinkStyle.statusText(this),new LinearLayout.LayoutParams(-2,-2));root.addView(sourceRow,new LinearLayout.LayoutParams(-1,dp(48)));}else root.addView(sourceBadge,new LinearLayout.LayoutParams(-1,dp(48)));
     homeSyncState=text(ServerBridge.visibleStatus(this),12);
     // Reserve two measured lines, including font padding and the user's font scale.
     homeSyncState.setLines(2);
@@ -375,7 +394,7 @@ public class MainActivity extends Activity {
       "Cập nhật",paused?"Tiếp tục":"Tạm dừng","Tìm kiếm",
       "Tài khoản","Cài đặt","Thoát"
     };
-    int[] iconKinds={12,7,9,1,8,17,8,paused?12:20,10,11,13,6};
+    int[] iconKinds={12,7,9,1,24,17,8,paused?12:20,10,11,13,6};
     Runnable[] actions={
       this::continueLatest,
       ()->{navStack.push(this::library);bookList(false);},
@@ -429,9 +448,11 @@ public class MainActivity extends Activity {
         lpCell.setMargins(dp(3),dp(3),dp(3),dp(3));
         line.addView(cell,lpCell);
       }
-      float scale=getResources().getConfiguration().fontScale;int rowDp=DeviceProfile.eink(this)?(scale<=1.05f?84:(int)Math.ceil(60+40*scale)):104;line.setMinimumHeight(dp(rowDp));grid.addView(line,new LinearLayout.LayoutParams(-1,-2));
+      float scale=getResources().getConfiguration().fontScale;int rowDp=DeviceProfile.eink(this)?(scale<=1.05f?84:(int)Math.ceil(60+40*scale)):104;line.setMinimumHeight(dp(rowDp));grid.addView(line,DeviceProfile.eink(this)?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(-1,-2));
     }
-    ScrollView homeScroll=profileScroll();homeScroll.setFillViewport(false);homeScroll.addView(grid);currentScroll=homeScroll;root.addView(homeScroll,new LinearLayout.LayoutParams(-1,0,1f));
+    // S4 at normal font size: four rows always fit, so the grid takes the whole free height (a scroll frame would leave a blank strip).
+    if(DeviceProfile.eink(this)&&getResources().getConfiguration().fontScale<=1.05f){currentScroll=null;root.addView(grid,new LinearLayout.LayoutParams(-1,0,1f));}
+    else{ScrollView homeScroll=profileScroll();homeScroll.setFillViewport(DeviceProfile.eink(this));homeScroll.addView(grid);currentScroll=homeScroll;root.addView(homeScroll,new LinearLayout.LayoutParams(-1,0,1f));}
     Store.Book last=displayBook(prefs.getString("lastBook",""));
     TextView summary=text(last==null?"Chọn truyện để đọc · Đồng bộ trước khi tắt Wi-Fi":"Đọc tiếp: "+last.title,15);homeSummary=summary;summary.setVisibility(View.GONE);summary.setMaxLines(2);summary.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(summary,new LinearLayout.LayoutParams(-1,-2));
     status();
@@ -457,7 +478,7 @@ public class MainActivity extends Activity {
           HakoParser.ORIGIN+"/danh-sach?"+queries[index])).setNegativeButton("Đóng",null).show()),
         new LinearLayout.LayoutParams(dp(48),dp(48)));
     header.addView(new IconButton(this,14,"Mở web",()->browse(url)),new LinearLayout.LayoutParams(dp(48),dp(48)));
-    root.addView(header);
+    addDeviceStatus(header);root.addView(header);
     android.net.Uri sourceUri=android.net.Uri.parse(url);
     LinearLayout discovery=new LinearLayout(this);
     String[] labels={"Cập nhật","Truyện mới","Hoàn thành"};String[] sorts={"truyendich=1&sapxep=capnhat","truyendich=1&sapxep=truyenmoi","hoanthanh=1&sapxep=capnhat"};
@@ -514,8 +535,9 @@ public class MainActivity extends Activity {
           titleView.setMaxLines(Integer.MAX_VALUE);
           titleView.setEllipsize(null);
           card.addView(titleView);
+          boolean framed=DeviceProfile.eink(MainActivity.this);
 
-          if (!item.info.isEmpty()) {
+          if (framed || !item.info.isEmpty()) {
             TextView infoView = new TextView(MainActivity.this);
             infoView.setText(item.info);
             infoView.setTextSize(13f);
@@ -525,7 +547,8 @@ public class MainActivity extends Activity {
             infoView.setPadding(0, dp(2), 0, 0);
             card.addView(infoView);
           }
-          list.fitCard(card);return card;
+          if(framed){EinkStyle.applyTree(card);BookUi.lines(titleView,2);if(card.getChildCount()>1)BookUi.lines((TextView)card.getChildAt(1),1);}
+          return card;
         }
       });
       status.setText(stories.size()+" truyện");
@@ -571,7 +594,7 @@ public class MainActivity extends Activity {
 
     final TextView syncStatus = new TextView(this);
     IconButton btnSync = new IconButton(this,shelf?8:7,shelf?"Cập nhật":"Lịch sử",()->{
-      if(shelf){Repository.cancel.set(false);syncStatus.setText("Đang cập nhật nền · vẫn dùng danh sách đã lưu");startDownloads("",Repository.MODE_SYNC_LIBRARY);}
+      if(shelf){Repository.cancel.set(false);syncStatus.setText("Đang cập nhật nền · vẫn dùng danh sách đã lưu");if(libraryCounter!=null){counterNote="Đang cập nhật nền";updateCounter();}startDownloads("",Repository.MODE_SYNC_LIBRARY);}
       else browse(HakoParser.ORIGIN+"/lich-su-doc");
     });
     LinearLayout.LayoutParams lpSync = new LinearLayout.LayoutParams(dp(48), dp(48));
@@ -597,7 +620,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams lpMore = new LinearLayout.LayoutParams(-2, dp(30));
     lpMore.setMargins(dp(4), 0, 0, 0);
     header.addView(btnMore, lpMore);
-    topBar.addView(header);
+    addDeviceStatus(header,false);topBar.addView(header);
 
     syncStatus.setText(libraryMetadataText(libraryListMode,libraryBooks(libraryListMode).size()));
     libraryMetadata=syncStatus;
@@ -605,7 +628,7 @@ public class MainActivity extends Activity {
     syncStatus.setTextColor(MUTED);
     syncStatus.setSingleLine(true);
     syncStatus.setPadding(0, dp(1), 0, 0);
-    topBar.addView(syncStatus,new LinearLayout.LayoutParams(-1,libraryLineHeight(syncStatus)));
+    if(!DeviceProfile.eink(this))topBar.addView(syncStatus,new LinearLayout.LayoutParams(-1,libraryLineHeight(syncStatus)));
     // Both metadata lines reserve their height before any data arrives.
 
     addLibraryLoadStatus(topBar);
@@ -668,8 +691,10 @@ public class MainActivity extends Activity {
 
         UiLibrarySnapshot.Summary summary=readyLibrary.summary(b);
         int newCount = summary.newCount;
+        boolean framed=DeviceProfile.eink(MainActivity.this);
+        TextView badge=null;
         if (shelf && newCount > 0) {
-          TextView badge = new TextView(MainActivity.this);
+          badge = new TextView(MainActivity.this);
           badge.setText("+" + newCount + " mới");
           badge.setTextSize(10f);
           badge.setTextColor(Color.WHITE);
@@ -678,7 +703,7 @@ public class MainActivity extends Activity {
           badge.setPadding(dp(4), dp(1), dp(4), dp(1));
           LinearLayout.LayoutParams lpBadge = new LinearLayout.LayoutParams(-2, -2);
           lpBadge.setMargins(dp(5), 0, 0, 0);
-          top.addView(badge, lpBadge);
+          if(framed)badge.setIncludeFontPadding(false);else top.addView(badge, lpBadge);
         }
         card.addView(top);
 
@@ -691,7 +716,14 @@ public class MainActivity extends Activity {
         subView.setEllipsize(null);
         subView.setPadding(0, dp(1), 0, 0);
         subView.setText((summary.missingImages>0?"Thiếu "+summary.missingImages+" ảnh · ":"")+summary.readLabel());
-        if(shelf)card.addView(subView);
+        if(shelf&&framed){
+          // The new-chapter mark sits on the status line so the title keeps the full width.
+          LinearLayout foot=new LinearLayout(MainActivity.this);foot.setGravity(Gravity.CENTER_VERTICAL);
+          foot.addView(subView,new LinearLayout.LayoutParams(0,-2,1));
+          if(badge!=null){LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(-2,-2);mark.setMargins(dp(6),0,0,0);foot.addView(badge,mark);}
+          card.addView(foot);
+        }
+        else if(shelf)card.addView(subView);
         else {
           LinearLayout controls=new LinearLayout(MainActivity.this);controls.setGravity(Gravity.CENTER_VERTICAL);
           controls.addView(subView,new LinearLayout.LayoutParams(0,-2,1));
@@ -705,8 +737,9 @@ public class MainActivity extends Activity {
           card.addView(controls);
         }
 
-
-        list.fitCard(card);return card;
+        // Style now rather than after the first layout, then pin the text heights.
+        if(framed){if(shelf)card.setPadding(dp(8),dp(1),dp(8),dp(1));EinkStyle.applyTree(card);BookUi.lines(titleView,2);BookUi.lines(subView,shelf?1:2);}
+        return card;
       }
     };
     list.setAdapter(activeLibraryAdapter);
@@ -716,7 +749,10 @@ public class MainActivity extends Activity {
     addLibraryPageCounter(list);
 
   }
-  private void addLibraryPageCounter(PagedBookList list){if(!DeviceProfile.eink(this))return;TextView count=BookUi.text(this,"",12,false);count.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);count.setPadding(dp(8),0,dp(10),0);root.addView(count,new LinearLayout.LayoutParams(-1,dp(22)));list.onPageChanged(()->{String label=list.pageLabel();if(!label.contentEquals(count.getText()))count.setText(label);});}
+  private void addLibraryPageCounter(PagedBookList list){if(!DeviceProfile.eink(this))return;TextView count=BookUi.text(this,"",EinkStyle.MIN_TEXT_SP,false);count.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);count.setPadding(dp(8),0,dp(4),0);count.setSingleLine(true);count.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout counterRow=new LinearLayout(this);counterRow.setGravity(Gravity.CENTER_VERTICAL);counterRow.addView(count,new LinearLayout.LayoutParams(0,-2,1));TextView clock=EinkStyle.statusText(this);clock.setPadding(dp(4),0,dp(10),0);counterRow.addView(clock,new LinearLayout.LayoutParams(-2,-2));root.addView(counterRow,new LinearLayout.LayoutParams(-1,dp(26)));libraryCounter=count;counterList=list;counterNote=SystemClock.elapsedRealtime()<libraryActionUntil&&!libraryActionText.isEmpty()?libraryActionText:"";list.onPageChanged(this::updateCounter);}
+  private TextView libraryCounter;private PagedBookList counterList;private String counterNote="";
+  /** S4 list footer: page range first, then any running action, in one fixed-height line. */
+  private void updateCounter(){if(libraryCounter==null||counterList==null)return;String label=counterList.pageLabel()+(counterNote.isEmpty()?"":" · "+counterNote);if(!label.contentEquals(libraryCounter.getText()))libraryCounter.setText(label);}
   private boolean hasNew(Store.Book b){try{return Integer.parseInt(b.shelfInfo.split(" ")[0])>0;}catch(Exception e){return false;}}
   private void frequentList(){frequentList(false);}
   private void frequentList(boolean completedOnly){openLibraryList(completedOnly?3:2);}
@@ -739,7 +775,7 @@ public class MainActivity extends Activity {
     header.addView(headerTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
     header.addView(new IconButton(this,0,"Trang chính",this::library), new LinearLayout.LayoutParams(dp(48), dp(48)));
-    topBar.addView(header);
+    addDeviceStatus(header,false);topBar.addView(header);
 
     List<Store.Book> books = libraryBooks(libraryListMode);
     activeLibraryBooks=books;
@@ -752,7 +788,7 @@ public class MainActivity extends Activity {
             infoView.setEllipsize(android.text.TextUtils.TruncateAt.END);
     infoView.setPadding(0, dp(1), 0, 0);
     libraryMetadata=infoView;
-    topBar.addView(infoView,new LinearLayout.LayoutParams(-1,libraryLineHeight(infoView)));
+    if(!DeviceProfile.eink(this))topBar.addView(infoView,new LinearLayout.LayoutParams(-1,libraryLineHeight(infoView)));
 
     addLibraryLoadStatus(topBar);
     root.addView(topBar);
@@ -837,8 +873,9 @@ public class MainActivity extends Activity {
         meta.addView(subView,stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams unreadBadge=new LinearLayout.LayoutParams(-2,-2);unreadBadge.setMargins(dp(6),0,0,0);
         meta.addView(badge,unreadBadge);card.addView(meta);
+        if(DeviceProfile.eink(MainActivity.this)){EinkStyle.applyTree(card);BookUi.lines(titleView,2);BookUi.lines(subView,2);}
 
-        list.fitCard(card);return card;
+        return card;
       }
     };
     list.setAdapter(activeLibraryAdapter);
@@ -866,7 +903,7 @@ public class MainActivity extends Activity {
   }
 
   private void stopDownloads(){Repository.stopDownloads(this);libraryActionText="Đã dừng tải theo yêu cầu";libraryActionUntil=SystemClock.elapsedRealtime()+15000;showActionFeedback(libraryActionText);}
-  private void readerMenu(){String[] all={"Chương trước","Chương tiếp","Đánh dấu đoạn","Ẩn thanh công cụ","Tải trước / tiếp tục","Dừng tải","Mở HAKO","Chạm lật trang: "+(prefs.getBoolean("taps",true)?"Bật":"Tắt"),"Đầu chương","Cuối chương","Đã bắt kịp trên HAKO","Tải lại chương này","Tìm trong chương này","Chỉ tải lại ảnh thiếu"};String[] choices=DeviceProfile.images(this)?all:java.util.Arrays.copyOf(all,all.length-1);new ReaderDialogBuilder(this).setItems(choices,(d,w)->{
+  private void readerMenu(){String[] all={"Chương trước","Chương tiếp","Đánh dấu đoạn","Ẩn thanh công cụ","Tải trước / tiếp tục","Dừng tải","Mở HAKO","Chạm lật trang: "+(prefs.getBoolean("taps",true)?"Bật":"Tắt"),"Đầu chương","Cuối chương","Đã bắt kịp trên HAKO","Tải lại chương này","Tìm trong chương này","Chỉ tải lại ảnh thiếu"};String[] listed=DeviceProfile.images(this)?all:java.util.Arrays.copyOf(all,all.length-1);ReaderDialogBuilder menu=new ReaderDialogBuilder(this);menu.setItems(listed,(d,w)->{
     if(w==0)saveThen(()->adjacent(-1));if(w==1)saveThen(()->adjacent(1));if(w==2)bookmarks();if(w==3){hideToolbar();}if(w==4)startDownloads(bookId,Repository.MODE_BOOK_NEXT);if(w==5)stopDownloads();if(w==6){final String bid=bookId,cid=chapterId;final String[] url={""};task("Đang mở HAKO…",()->{Store.Chapter ch=store.chapter(bid,cid);if(ch!=null)url[0]=ch.url;return null;},()->{if(!url[0].isEmpty())browse(url[0]);});}if(w==7){boolean t=!prefs.getBoolean("taps",true);prefs.edit().putBoolean("taps",t).apply();if(nativeReader!=null)nativeReader.taps(t);}if(w==8&&nativeReader!=null)nativeReader.jump(false);if(w==9&&nativeReader!=null)nativeReader.jump(true);if(w==10)markCaughtUp(displayBook(bookId));if(w==12){searchInChapter();}if(w==13){final String bid=bookId,cid=chapterId;task("Đang tải ảnh còn thiếu…",()->{Repository.cancel.set(false);Repository.downloadImages(this,store.chapter(bid,cid));return null;},()->showReader(bid,cid));}if(w==11){final String bid=bookId,cid=chapterId;task("Tải lại chương…",()->{Repository.cancel.set(false);Repository.download(this,store.chapter(bid,cid),true);return null;},()->showReader(bid,cid));}}).show();}
   private void confirmBulk() {
     EinkDialog.show(
@@ -890,7 +927,7 @@ public class MainActivity extends Activity {
     startForegroundService(i);
   }finally{OperationTrace.end(trace,"complete",0);}}
 
-  private Dialog fullScreenPanel(String titleText,View original,Runnable apply){final View content;if(original instanceof LinearLayout && !(original instanceof SettingsPages)){if(DeviceProfile.eink(this))content=new SettingsPages(this,(LinearLayout)original);else{ScrollView holder=profileScroll();holder.addView(original);content=holder;}}else content=original;Dialog panel=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.WHITE);page.setPadding(dp(8),dp(6),dp(8),dp(6));LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.addView(new IconButton(this,4,"Quay lại",panel::dismiss),new LinearLayout.LayoutParams(dp(48),dp(48)));TextView heading=text(titleText,18);heading.setMaxLines(Integer.MAX_VALUE);heading.setTypeface(UI_MEDIUM);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));page.addView(header);page.addView(content,new LinearLayout.LayoutParams(-1,0,1));LinearLayout footer=new LinearLayout(this);footer.setPadding(0,dp(6),0,0);footer.addView(button("Đóng",panel::dismiss),new LinearLayout.LayoutParams(0,-2,1));if(apply!=null){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(6),0,0,0);footer.addView(button("Áp dụng",()->{apply.run();panel.dismiss();}),lp);}page.addView(footer);if(DeviceProfile.eink(this))panel.setOnKeyListener((dialog,key,event)->{if(key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN)return false;if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){if(content instanceof SettingsPages)((SettingsPages)content).turn(key==KeyEvent.KEYCODE_VOLUME_DOWN?1:-1);else if(content instanceof ScrollView)snapSettingsScroll((ScrollView)content,key==KeyEvent.KEYCODE_VOLUME_DOWN);}return true;});panel.getWindow().setWindowAnimations(0);panel.getWindow().setLayout(-1,-1);panel.setContentView(page);panel.show();panel.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);return panel;}
+  private Dialog fullScreenPanel(String titleText,View original,Runnable apply){final View content;if(original instanceof LinearLayout && !(original instanceof SettingsPages)){if(DeviceProfile.eink(this))content=new SettingsPages(this,(LinearLayout)original);else{ScrollView holder=profileScroll();holder.addView(original);content=holder;}}else content=original;Dialog panel=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.WHITE);page.setPadding(dp(8),dp(6),dp(8),dp(6));LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.addView(new IconButton(this,4,"Quay lại",panel::dismiss),new LinearLayout.LayoutParams(dp(48),dp(48)));TextView heading=text(titleText,18);heading.setMaxLines(Integer.MAX_VALUE);heading.setTypeface(UI_MEDIUM);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));addDeviceStatus(header);page.addView(header);page.addView(content,new LinearLayout.LayoutParams(-1,0,1));LinearLayout footer=new LinearLayout(this);footer.setPadding(0,dp(6),0,0);boolean einkPanel=DeviceProfile.eink(this);if(!einkPanel)footer.addView(button("Đóng",panel::dismiss),new LinearLayout.LayoutParams(0,-2,1));if(apply!=null){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(!einkPanel)lp.setMargins(dp(6),0,0,0);footer.addView(button("Áp dụng",()->{apply.run();panel.dismiss();}),lp);}if(footer.getChildCount()>0)page.addView(footer);if(DeviceProfile.eink(this))panel.setOnKeyListener((dialog,key,event)->{if(key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN)return false;if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){if(content instanceof SettingsPages)((SettingsPages)content).turn(key==KeyEvent.KEYCODE_VOLUME_DOWN?1:-1);else if(content instanceof ScrollView)snapSettingsScroll((ScrollView)content,key==KeyEvent.KEYCODE_VOLUME_DOWN);}return true;});panel.getWindow().setWindowAnimations(0);panel.getWindow().setLayout(-1,-1);panel.setContentView(page);EinkStyle.immersive(panel.getWindow());EinkStyle.watch(panel.getWindow().getDecorView());panel.show();EinkStyle.trackDialog(panel);panel.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);return panel;}
   private void bookMenu(Store.Book b){boolean autoDl=prefs.getBoolean("auto_dl_"+b.id,false);String[] labels={"Mục lục / chọn chương","Tải tất cả chương","Tải tự động khi sạc: "+(autoDl?"Bật":"Tắt"),"Tải lại mục lục","Mở trên HAKO",b.dropped?"Tiếp tục theo dõi":"Tạm ngưng / drop",b.pinned?"Bỏ ghim trong Yêu thích":"Ghim trong Yêu thích","Đã bắt kịp trên HAKO","Thông tin truyện","Xóa chương đã tải · giữ thông tin"};int[] icons={1,18,8,8,14,20,9,17,1,23};LinearLayout items=new LinearLayout(this);items.setOrientation(1);items.setPadding(0,dp(4),0,dp(4));ScrollView scroll=profileScroll();scroll.addView(items);for(int n=0;n<labels.length;n++){final int action=n;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.WHITE);bg.setStroke(dp(1),Color.BLACK);bg.setCornerRadius(dp(9));row.setBackground(bg);row.setPadding(dp(6),dp(4),dp(6),dp(4));IconButton glyph=new IconButton(this,icons[n],labels[n],()->{bookMenuDialog.dismiss();bookMenuAction(b,action);});glyph.setBackgroundColor(Color.TRANSPARENT);row.addView(glyph,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView label=text(labels[n],15);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));row.setContentDescription(labels[n]);row.setOnClickListener(v->{bookMenuDialog.dismiss();bookMenuAction(b,action);});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));items.addView(row,lp);}bookMenuDialog=fullScreenPanel(b.title,scroll,null);bookMenuDialog.setOnKeyListener((dialog,key,event)->{if(key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN)return false;if(event.getAction()==KeyEvent.ACTION_DOWN)snapSettingsScroll(scroll,key==KeyEvent.KEYCODE_VOLUME_DOWN);return true;});}
   private void pushCurrentScreenForMenu(){
     final int mode=libraryListMode,first=currentList==null?0:currentList.getFirstVisiblePosition(),offset=currentList==null||currentList.getChildAt(0)==null?0:currentList.getChildAt(0).getTop();
@@ -953,55 +990,64 @@ public class MainActivity extends Activity {
     LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
     header.addView(new IconButton(this,4,"Quay lại",this::goBack),new LinearLayout.LayoutParams(dp(48),dp(48)));
     header.addView(BookUi.text(this,"Thông tin truyện",18,true),new LinearLayout.LayoutParams(0,-2,1));
-    if(b!=null)header.addView(new IconButton(this,15,"Menu truyện",()->bookMenu(b)),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(header);
+    if(b!=null)header.addView(new IconButton(this,15,"Menu truyện",()->bookMenu(b)),new LinearLayout.LayoutParams(dp(48),dp(48)));addDeviceStatus(header,false);root.addView(header);
     status=BookUi.text(this,SystemClock.elapsedRealtime()<libraryActionUntil?libraryActionText:"",13,false);status.setMinLines(1);status.setPadding(dp(12),0,dp(12),0);root.addView(status);
 
-    LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(eink?12:16),dp(8),dp(eink?12:16),dp(16));
+    if(eink)einkStoryPages(info,b);else{
+    LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(16),dp(8),dp(16),dp(16));
     {
-      if(eink){body.addView(BookUi.text(this,info.title,22,true));}
-      else{LinearLayout identity=new LinearLayout(this);boolean narrow=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density<360||getResources().getConfiguration().fontScale>1.25f;identity.setOrientation(narrow?1:0);if(narrow)identity.setGravity(Gravity.CENTER_HORIZONTAL);ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);cover.setContentDescription("Ảnh bìa "+info.title);identity.addView(cover,new LinearLayout.LayoutParams(dp(88),dp(126)));loadCover(cover,info.cover,info.coverRemote);LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);labels.setPadding(narrow?0:dp(12),0,0,0);labels.addView(BookUi.text(this,info.title,22,true));if(!info.author.isEmpty())labels.addView(BookUi.text(this,"Tác giả: "+info.author,14,false));if(!info.artist.isEmpty())labels.addView(BookUi.text(this,"Họa sĩ: "+info.artist,14,false));identity.addView(labels,narrow?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));body.addView(identity);}
+      {LinearLayout identity=new LinearLayout(this);boolean narrow=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density<360||getResources().getConfiguration().fontScale>1.25f;identity.setOrientation(narrow?1:0);if(narrow)identity.setGravity(Gravity.CENTER_HORIZONTAL);ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);cover.setContentDescription("Ảnh bìa "+info.title);identity.addView(cover,new LinearLayout.LayoutParams(dp(88),dp(126)));loadCover(cover,info.cover,info.coverRemote);LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);labels.setPadding(narrow?0:dp(12),0,0,0);labels.addView(BookUi.text(this,info.title,22,true));if(!info.author.isEmpty())labels.addView(BookUi.text(this,"Tác giả: "+info.author,14,false));if(!info.artist.isEmpty())labels.addView(BookUi.text(this,"Họa sĩ: "+info.artist,14,false));identity.addView(labels,narrow?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));body.addView(identity);}
       BookUi.gap(body,6);body.addView(BookUi.text(this,info.category+(info.status.isEmpty()?"":" · "+info.status),14,false));
-      if(eink&&!info.author.isEmpty())body.addView(BookUi.text(this,"Tác giả: "+info.author,14,false));
-      BookUi.Flow tags=eink?new BookUi.Flow(this,dp(6),dp(3)):BookUi.flow(this);for(String tag:jsonStrings(info.tags))BookUi.tag(tags,tag);if(eink)for(int n=0;n<tags.getChildCount();n++){View tag=tags.getChildAt(n);tag.setPadding(dp(5),dp(2),dp(5),dp(2));if(tag instanceof TextView)((TextView)tag).setTextSize(14);}body.addView(tags,new LinearLayout.LayoutParams(-1,-2));
+      BookUi.Flow tags=BookUi.flow(this);for(String tag:jsonStrings(info.tags))BookUi.tag(tags,tag);body.addView(tags,new LinearLayout.LayoutParams(-1,-2));
       BookUi.gap(body,8);LinearLayout metadata=new LinearLayout(this);metadata.setOrientation(1);BookUi.Flow stats=BookUi.flow(this);if(info.chapters>0)BookUi.statistic(stats,"Chương",String.valueOf(info.chapters));BookUi.statistic(stats,"Lượt xem",info.views);BookUi.statistic(stats,"Đánh giá",info.rating);BookUi.statistic(stats,"Cập nhật",info.updatedText);metadata.addView(stats,new LinearLayout.LayoutParams(-1,-2));
-      for(String line:jsonStrings(info.details))if(!eink&&!line.isEmpty()&&!line.contains(info.status)&&!line.startsWith("Tác giả")&&!line.startsWith("Họa sĩ"))metadata.addView(BookUi.text(this,line,14,false));
+      for(String line:jsonStrings(info.details))if(!line.isEmpty()&&!line.contains(info.status)&&!line.startsWith("Tác giả")&&!line.startsWith("Họa sĩ"))metadata.addView(BookUi.text(this,line,14,false));
       for(String line:jsonStrings(info.statistics))if(!line.isEmpty())metadata.addView(BookUi.text(this,line,14,false));
-      if(!eink)body.addView(metadata);
+      body.addView(metadata);
       BookUi.divider(body);
-      if(b!=null){Button read=button(b.current.isEmpty()?"Đọc ngay":"Đọc tiếp",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));openChapter(b.id,"");});android.graphics.drawable.GradientDrawable primary=new android.graphics.drawable.GradientDrawable();primary.setColor(eink?Color.BLACK:Color.rgb(34,79,66));primary.setCornerRadius(dp(eink?6:12));read.setBackground(primary);read.setTextColor(Color.WHITE);body.addView(read,new LinearLayout.LayoutParams(-1,-2));
-        BookUi.gap(body,8);BookUi.Flow actions=BookUi.flow(this);Button favorite=button(b.pinned?"♥ Đã yêu thích":"♡ Yêu thích",()->{});favorite.setOnClickListener(v->libraryAction("Đang lưu yêu thích…",()->{Store.Book fresh=store.book(b.id);if(fresh!=null){boolean value=!fresh.pinned;store.pin(b.id,value);runOnUiThread(()->favorite.setText(value?(eink?"♥ Đã thích":"♥ Đã yêu thích"):"♡ Yêu thích"));}return null;},"Đã lưu yêu thích"));if(eink){
-          favorite.setText(b.pinned?"♥ Đã thích":"♡ Yêu thích");favorite.setTextSize(13);
-          LinearLayout tools=new LinearLayout(this);
-          tools.addView(favorite,new LinearLayout.LayoutParams(0,dp(48),1));
-          Button toc=button("Mục lục",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));contents(b);});toc.setTextSize(13);tools.addView(toc,new LinearLayout.LayoutParams(0,dp(48),1));
-          Button download=button("↓ Tải chữ",()->bookMenu(b));download.setTextSize(13);tools.addView(download,new LinearLayout.LayoutParams(0,dp(48),1));body.addView(tools);
-        }else{actions.addView(favorite);actions.addView(button("↓ Tải xuống",()->bookMenu(b)));body.addView(actions,new LinearLayout.LayoutParams(-1,-2));
-          body.addView(button("Mục lục · chọn tập / chương",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));contents(b);}));}
+      if(b!=null){Button read=button(b.current.isEmpty()?"Đọc ngay":"Đọc tiếp",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));openChapter(b.id,"");});android.graphics.drawable.GradientDrawable primary=new android.graphics.drawable.GradientDrawable();primary.setColor(Color.rgb(34,79,66));primary.setCornerRadius(dp(12));read.setBackground(primary);read.setTextColor(Color.WHITE);body.addView(read,new LinearLayout.LayoutParams(-1,-2));
+        BookUi.gap(body,8);BookUi.Flow actions=BookUi.flow(this);Button favorite=button(b.pinned?"♥ Đã yêu thích":"♡ Yêu thích",()->{});favorite.setOnClickListener(v->libraryAction("Đang lưu yêu thích…",()->{Store.Book fresh=store.book(b.id);if(fresh!=null){boolean value=!fresh.pinned;store.pin(b.id,value);runOnUiThread(()->favorite.setText(value?"♥ Đã yêu thích":"♡ Yêu thích"));}return null;},"Đã lưu yêu thích"));actions.addView(favorite);actions.addView(button("↓ Tải xuống",()->bookMenu(b)));body.addView(actions,new LinearLayout.LayoutParams(-1,-2));
+          body.addView(button("Mục lục · chọn tập / chương",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));contents(b);}));
       }
-      if(eink){BookUi.divider(body);body.addView(metadata);}
     }
-    {if(!eink)BookUi.gap(body,12);TextView synopsisTitle=BookUi.text(this,"Giới thiệu",18,true);if(eink)synopsisTitle.setTag("page_start");body.addView(synopsisTitle);if(eink)for(String line:jsonStrings(info.details))if(!line.isEmpty()&&!line.contains(info.status)&&!line.startsWith("Tác giả")&&!line.startsWith("Họa sĩ"))body.addView(BookUi.text(this,line,14,false));TextView synopsis=BookUi.text(this,info.summary.isEmpty()?"Chưa có giới thiệu đã lưu.":info.summary,eink?16:17,false);if(eink){synopsis.setTag("reader_synopsis");synopsis.setTypeface(selectedReaderTypeface());synopsis.setTextSize(prefs.getFloat("size2",22f));synopsis.setLineSpacing(0,prefs.getFloat("line",1.30f));}body.addView(synopsis);}
-    if(!eink&&b!=null&&tocGroups!=null&&!tocGroups.isEmpty()){BookUi.divider(body);body.addView(BookUi.text(this,"Mục lục theo tập",18,true));for(VolumeGroup group:tocGroups)addPhoneVolume(body,info,b,group,tocEntry==null?Collections.emptySet():tocEntry.read);}
+    {BookUi.gap(body,12);body.addView(BookUi.text(this,"Giới thiệu",18,true));body.addView(BookUi.text(this,info.summary.isEmpty()?"Chưa có giới thiệu đã lưu.":info.summary,17,false));}
+    if(b!=null&&tocGroups!=null&&!tocGroups.isEmpty()){BookUi.divider(body);body.addView(BookUi.text(this,"Mục lục theo tập",18,true));for(VolumeGroup group:tocGroups)addPhoneVolume(body,info,b,group,tocEntry==null?Collections.emptySet():tocEntry.read);}
 
-    if(eink){
-      // Fit the first-screen identity, actions and statistics by removing padding,
-      // never by truncating the title/tags or reducing the reading text size.
-      body.setPadding(dp(12),dp(4),dp(12),dp(4));
-      for(int n=0;n<body.getChildCount();n++){
-        View child=body.getChildAt(n);
-        if(child.getClass()==View.class){LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)child.getLayoutParams();if(lp.height>1)lp.height=dp(2);lp.topMargin=dp(2);lp.bottomMargin=dp(2);child.setLayoutParams(lp);}
-        else if(child instanceof TextView&&!(child instanceof Button)){TextView text=(TextView)child;text.setPadding(0,0,0,0);text.setIncludeFontPadding(false);if(!"reader_synopsis".equals(text.getTag())){text.setLineSpacing(0,1);if(text.getTextSize()/getResources().getDisplayMetrics().scaledDensity<16)text.setTextSize(15);}}
-        else if(child instanceof Button){child.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(48)));}
-      }
-      LinearLayout overview=new LinearLayout(this);overview.setOrientation(1);
-      while(body.getChildCount()>0&&!"page_start".equals(body.getChildAt(0).getTag())){View item=body.getChildAt(0);body.removeViewAt(0);LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)item.getLayoutParams();if(item.getClass()==View.class&&lp.height>1)lp.weight=1;overview.addView(item,lp);}
-      body.addView(overview,0,new LinearLayout.LayoutParams(-1,-2));
-      SettingsPages pages=new SettingsPages(this,body,true);currentScroll=pages.viewport();
-      currentScroll.addOnLayoutChangeListener((v,l,t,r,btm,ol,ot,or,ob)->{int target=Math.max(0,btm-t-body.getPaddingTop()-body.getPaddingBottom());if(overview.getMinimumHeight()!=target)overview.setMinimumHeight(target);});root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));}
-    else{ScrollView scroll=profileScroll();scroll.addView(body);currentScroll=scroll;root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));}
+    ScrollView scroll=profileScroll();scroll.addView(body);currentScroll=scroll;root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+    }
     currentScroll.setFocusableInTouchMode(true);
     if(restoreDetailY>=0&&b!=null){final int saved=restoreDetailY;restoreDetailY=-1;currentScroll.post(()->{if(currentScroll!=null)currentScroll.scrollTo(0,saved);});}
   }
+  // S4 (docs/S4_DISPLAY_104.md): facts first, synopsis on the same page and continued by page keys or the
+  // buttons below it; reading actions stay docked at the bottom whatever the title and tag count.
+  private void einkStoryPages(StoryInfo info,Store.Book b){
+    LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(12),dp(4),dp(12),dp(4));
+    storyLine(body,info.title,20,true);BookUi.gap(body,6);
+    storyLine(body,joined(info.chapters>0?info.chapters+" chương":"",info.status,info.category),15,false);
+    if(!info.updatedText.isEmpty()&&!info.updatedText.equals("Chưa rõ"))storyLine(body,"Cập nhật "+info.updatedText,15,false);
+    if(!info.author.isEmpty())storyLine(body,"Tác giả: "+info.author,15,false);
+    if(!info.artist.isEmpty())storyLine(body,"Họa sĩ: "+info.artist,15,false);
+    for(String line:jsonStrings(info.details))if(!line.isEmpty()&&(info.status.isEmpty()||!line.contains(info.status))&&!line.startsWith("Tác giả")&&!line.startsWith("Họa sĩ"))storyLine(body,line,15,false);
+    storyLine(body,joined(info.rating.isEmpty()?"":"★ "+info.rating,info.views.isEmpty()?"":info.views+" lượt xem"),15,false);
+    for(String line:jsonStrings(info.statistics))storyLine(body,line,15,false);
+    BookUi.gap(body,6);BookUi.Flow tags=new BookUi.Flow(this,dp(6),dp(3));for(String tag:jsonStrings(info.tags))BookUi.tag(tags,tag);
+    for(int n=0;n<tags.getChildCount();n++){TextView tag=(TextView)tags.getChildAt(n);tag.setPadding(dp(5),dp(2),dp(5),dp(2));tag.setTextSize(14);}body.addView(tags,new LinearLayout.LayoutParams(-1,-2));
+    View rule=new View(this);rule.setBackgroundColor(Color.BLACK);LinearLayout.LayoutParams ruled=new LinearLayout.LayoutParams(-1,1);ruled.setMargins(0,dp(6),0,dp(4));body.addView(rule,ruled);
+    storyLine(body,"Giới thiệu",16,true);
+    TextView synopsis=BookUi.text(this,info.summary.isEmpty()?"Chưa có giới thiệu đã lưu.":info.summary,16,false);synopsis.setTag("reader_synopsis");synopsis.setPadding(0,0,0,0);synopsis.setIncludeFontPadding(false);synopsis.setTypeface(selectedReaderTypeface());synopsis.setTextSize(prefs.getFloat("size2",22f));synopsis.setLineSpacing(0,prefs.getFloat("line",1.30f));body.addView(synopsis);
+    SettingsPages pages=new SettingsPages(this,body).labels("← Trang trước","Trang sau →");currentScroll=pages.viewport();root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
+    if(b==null)return;
+    LinearLayout dock=new LinearLayout(this);dock.setOrientation(1);dock.setPadding(dp(12),dp(2),dp(12),dp(4));
+    Button read=button(b.current.isEmpty()?"Đọc ngay":"Đọc tiếp",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));openChapter(b.id,"");});
+    android.graphics.drawable.GradientDrawable primary=new android.graphics.drawable.GradientDrawable();primary.setColor(Color.BLACK);primary.setCornerRadius(dp(6));read.setBackground(primary);read.setTextColor(Color.WHITE);
+    dock.addView(read,new LinearLayout.LayoutParams(-1,dp(48)));BookUi.gap(dock,6);
+    Button favorite=button(b.pinned?"♥ Đã thích":"♡ Yêu thích",()->{});favorite.setOnClickListener(v->libraryAction("Đang lưu yêu thích…",()->{Store.Book fresh=store.book(b.id);if(fresh!=null){boolean value=!fresh.pinned;store.pin(b.id,value);runOnUiThread(()->favorite.setText(value?"♥ Đã thích":"♡ Yêu thích"));}return null;},"Đã lưu yêu thích"));
+    Button toc=button("Mục lục",()->{navStack.push(()->openStoryInfo(new HakoParser.Link(info.id,info.title,info.url),false));contents(b);});
+    Button download=button("↓ Tải chữ",()->bookMenu(b));
+    LinearLayout tools=new LinearLayout(this);for(Button tool:new Button[]{favorite,toc,download}){tool.setTextSize(14);tools.addView(tool,new LinearLayout.LayoutParams(0,dp(48),1));}
+    dock.addView(tools);root.addView(dock);
+  }
+  private void storyLine(LinearLayout body,String value,int size,boolean strong){if(value.isEmpty())return;TextView line=BookUi.text(this,value,size,strong);line.setPadding(0,0,0,0);line.setIncludeFontPadding(false);line.setLineSpacing(0,1);body.addView(line);}
+  private static String joined(String... parts){StringBuilder result=new StringBuilder();for(String part:parts)if(part!=null&&!part.isEmpty()&&!part.equals("Chưa rõ")){if(result.length()>0)result.append(" · ");result.append(part);}return result.toString();}
   private void addPhoneVolume(LinearLayout body,StoryInfo info,Store.Book book,VolumeGroup group,Set<String> read){
     LinearLayout chapters=new LinearLayout(this);chapters.setOrientation(1);final boolean[] built={false};Button toggle=button("▸ "+group.name+" · "+group.chapters.size()+" chương",()->{});body.addView(toggle);body.addView(chapters,new LinearLayout.LayoutParams(-1,-2));
     Runnable build=()->{if(!built[0]){built[0]=true;appendPhoneChapters(chapters,info,book,group.chapters,read,0);}};
@@ -1044,7 +1090,7 @@ public class MainActivity extends Activity {
     });sort.setContentDescription(prefs.getBoolean("chapter_desc_"+b.id,false)?"Mới trước ⇅":"Cũ trước ⇅");header.addView(sort,new LinearLayout.LayoutParams(dp(40),dp(40)));
     header.addView(new IconButton(this,15,"Menu truyện",()->bookMenu(b)),new LinearLayout.LayoutParams(dp(48),dp(44)));
     header.setPadding(dp(2),dp(2),dp(2),dp(2));for(int n=0;n<header.getChildCount();n++){View cell=header.getChildAt(n);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(cell==resume?0:dp(40),dp(40),cell==resume?1:0);lp.setMargins(dp(2),0,dp(2),0);cell.setLayoutParams(lp);}
-    root.addView(header);
+    addDeviceStatus(header,false);root.addView(header);
     TextView info=new TextView(this);info.setText(section+" · "+count);info.setTextSize(13);info.setTextColor(MUTED);
     info.setSingleLine(true);info.setEllipsize(android.text.TextUtils.TruncateAt.END);info.setPadding(dp(8),dp(2),dp(8),dp(4));root.addView(info);
   }
@@ -1226,6 +1272,7 @@ public class MainActivity extends Activity {
     });
 
     root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    addLibraryPageCounter(list);
     status();
   }
 
@@ -1253,7 +1300,7 @@ public class MainActivity extends Activity {
           isTarget?(wasRead?"✓ [Đã đọc tới] ":"▶ [Đang đọc] "):wasRead?"✓ ":"• ";
       String statusIcon = c.ready ? "↓✓" : "↓";
       String chTitle = clean.get(c.id);
-      labels.add(prefix + chTitle + " (" + statusIcon + ")");
+      labels.add(prefix + chTitle + (DeviceProfile.eink(this)?(c.ready?"":" · chưa tải"):" (" + statusIcon + ")"));
     }
 
     PagedBookList list = new PagedBookList(this);list.compact();
@@ -1293,6 +1340,7 @@ public class MainActivity extends Activity {
     });
 
     root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    addLibraryPageCounter(list);
     // Note: Starts from TOP (Chapter 1) by default! No auto-scrolling to hide Chapter 1!
     status();
   }
@@ -1327,7 +1375,12 @@ public class MainActivity extends Activity {
   void bridgeResume(String bid,String cid,Runnable importPosition){flushReaderSave();final java.util.concurrent.Future<?> checkpoint=lastReaderSave;nativeReader=null;ServerBridge.activeBook="";readerReady=false;io.execute(()->{try{if(checkpoint!=null)checkpoint.get();importPosition.run();runOnUiThread(()->showReader(bid,cid));}catch(Exception e){runOnUiThread(()->message("Chưa nhận được vị trí. Tiến độ trên máy được giữ."));}});}
   private void showReader(String bid,String cid){openChapter(bid,cid);}
 
-  private void toolCell(View view){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.WHITE);bg.setStroke(dp(1),Color.BLACK);bg.setCornerRadius(dp(6));view.setBackground(bg);if(view.getLayoutParams() instanceof LinearLayout.LayoutParams)((LinearLayout.LayoutParams)view.getLayoutParams()).setMargins(dp(2),dp(2),dp(2),dp(2));}
+  /** S4: an icon alone is a guess on a 6-inch panel; each reader tool also shows a short word under it. */
+  /** S4 reader bars: square icon cells, no words (the icons say it), each frame apart from its neighbour. */
+  private void squareTools(LinearLayout tools){if(!DeviceProfile.eink(this))return;int side=getResources().getDisplayMetrics().widthPixels/Math.max(1,tools.getChildCount());for(int j=0;j<tools.getChildCount();j++){ViewGroup.LayoutParams lp=tools.getChildAt(j).getLayoutParams();lp.height=side;}}
+  private void toolCell(View view){if(DeviceProfile.eink(this))return;android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.WHITE);bg.setStroke(dp(1),Color.BLACK);bg.setCornerRadius(dp(6));view.setBackground(bg);int side=DeviceProfile.eink(this)?1:2;if(view.getLayoutParams() instanceof LinearLayout.LayoutParams)((LinearLayout.LayoutParams)view.getLayoutParams()).setMargins(dp(side),dp(2),dp(side),dp(2));}
+  /** S4: the tool bars sit over the page; a 1px black edge separates them from the text underneath. */
+  private void edgeLine(View bar,boolean bottomEdge){if(!DeviceProfile.eink(this))return;android.graphics.drawable.LayerDrawable edge=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(Color.BLACK),new android.graphics.drawable.ColorDrawable(Color.WHITE)});int px=Math.max(1,dp(1));if(bottomEdge)edge.setLayerInset(1,0,0,0,px);else edge.setLayerInset(1,0,px,0,0);bar.setBackground(edge);}
   private final java.util.concurrent.ExecutorService positionIo=java.util.concurrent.Executors.newSingleThreadExecutor();private java.util.concurrent.Future<?> lastReaderSave;
   private Runnable pendingReaderSave;private int unsavedPageTurns;
   private void flushReaderSave(){flushReaderSave(true);}
@@ -1368,16 +1421,19 @@ public class MainActivity extends Activity {
     topIcons.addView(new IconButton(this,14,"Mở trên web HAKO",()->{
       saveThen(()->browse(c.url));
     }),new LinearLayout.LayoutParams(0,dp(48),1));
-    topIcons.addView(new IconButton(this,15,"Menu đọc",this::readerMenu),new LinearLayout.LayoutParams(0,dp(48),1));
-    for(int j=0;j<topIcons.getChildCount();j++)toolCell(topIcons.getChildAt(j));topBar.addView(topIcons);
+    if(DeviceProfile.eink(this))topIcons.addView(new IconButton(this,EinkStyle.REFRESH_ICON,"Làm mới màn",()->EinkStyle.flash(this)),new LinearLayout.LayoutParams(0,dp(48),1));
+    else topIcons.addView(new IconButton(this,15,"Menu đọc",this::readerMenu),new LinearLayout.LayoutParams(0,dp(48),1));
+    squareTools(topIcons);
+    for(int j=0;j<topIcons.getChildCount();j++)toolCell(topIcons.getChildAt(j));topBar.addView(topIcons);edgeLine(topBar,true);
 
     FrameLayout readerFrame = new FrameLayout(this);
 
     ServerBridge.activeBook=bid;
     nativeReader=new NativeReader(this,store.dir(cid),new NativeReader.Listener(){
-      private int persisted=Integer.MIN_VALUE;private float persistedFraction;private boolean completed;
+      private int persisted=Integer.MIN_VALUE;private float persistedFraction;private boolean completed;private int shownPage=-1;
       public void position(int p,float f,int page,int count){
         if(isFinishing()||isDestroyed()||!bid.equals(bookId)||!cid.equals(chapterId))return;
+        if(page!=shownPage){if(shownPage>=0)pageTurned();shownPage=page;}
         lastPos=p;lastFraction=f;
         final boolean finalPage=page==count-1;
         boolean changed=persisted!=p||Float.compare(persistedFraction,f)!=0||(!completed&&finalPage);
@@ -1455,7 +1511,8 @@ public class MainActivity extends Activity {
     };
     int[] iconKinds = {0, 4, 1, 5, 3, 6};
     for(int n=0;n<labels.length;n++)bar.addView(new IconButton(this,iconKinds[n],labels[n],actions[n]),new LinearLayout.LayoutParams(0,-2,1));
-    for(int j=0;j<bar.getChildCount();j++)toolCell(bar.getChildAt(j));bar.setVisibility(View.GONE);
+    squareTools(bar);
+    for(int j=0;j<bar.getChildCount();j++)toolCell(bar.getChildAt(j));edgeLine(bar,false);bar.setVisibility(View.GONE);
     readerFrame.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
     root.addView(readerFrame, new LinearLayout.LayoutParams(-1, -1));
@@ -1647,6 +1704,9 @@ public class MainActivity extends Activity {
     CheckBox swipes=check("Vuốt ngang: lật trang; khi cuộn, vuốt phải sang chương tiếp",prefs.getBoolean("reader_swipes",true));if(phone)box.addView(swipes);
     CheckBox volume=check("Phím âm lượng chuyển trang",prefs.getBoolean("reader_volume",true));if(phone)box.addView(volume);
     CheckBox taps=check("Chạm trên/dưới để lật trang",prefs.getBoolean("taps",true));box.addView(taps);CheckBox touchLockBox=check("Khóa cảm ứng khi đọc (chống chạm túi, chỉ mở bằng phím cứng)",prefs.getBoolean("touch_lock",false));box.addView(touchLockBox);
+    final int[] refreshSteps={0,5,10,20};int savedRefresh=prefs.getInt("eink_refresh_pages",10);final int[] refreshChoice={2};for(int n=0;n<refreshSteps.length;n++)if(refreshSteps[n]==savedRefresh)refreshChoice[0]=n;
+    Button refreshRow=button(refreshLabel(refreshSteps[refreshChoice[0]]),()->{});refreshRow.setOnClickListener(v->{refreshChoice[0]=(refreshChoice[0]+1)%refreshSteps.length;refreshRow.setText(refreshLabel(refreshSteps[refreshChoice[0]]));});
+    if(!phone){box.addView(refreshRow);}
     importedFontDraft=()->{fontChoice[0]=5;fontSelect.setText("Phông: "+fontNames[5]+" ⇅");fontCache[5]=null;update.run();};
     box.addView(button("Nhập font TTF / OTF",()->{fontImportPanel=settingsDialog;optionalPicker(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),88);}));
 
@@ -1658,11 +1718,12 @@ public class MainActivity extends Activity {
       float ls=Math.round((0.70f+line.getProgress()*0.05f)*100f)/100f;
       int pDp=para.getProgress()*2;
       int iDp=indent.getProgress()*3;
-      prefs.edit().putInt("font2",fontChoice[0]).putFloat("size2",12+size.getProgress()/2f).putFloat("line",ls).putInt("paraSpaceDp",pDp).putInt("indentDp",iDp).putInt("margin",margin.getProgress()).putInt("weight",bold.isChecked()?700:400).putBoolean("reader_scroll",phone&&selectedMode[0]==1).putBoolean("reader_swipes",swipes.isChecked()).putBoolean("reader_volume",volume.isChecked()).putBoolean("taps",taps.isChecked()).putBoolean("touch_lock",touchLockBox.isChecked()).apply();touchLocked=touchLockBox.isChecked();if(nativeReader!=null)nativeReader.setTouchLocked(touchLocked);Repository.pocketPaused=touchLocked;if(touchLocked){hideToolbar();hideBoundaryPrompt();}
+      prefs.edit().putInt("font2",fontChoice[0]).putFloat("size2",12+size.getProgress()/2f).putFloat("line",ls).putInt("paraSpaceDp",pDp).putInt("indentDp",iDp).putInt("margin",margin.getProgress()).putInt("weight",bold.isChecked()?700:400).putBoolean("reader_scroll",phone&&selectedMode[0]==1).putBoolean("reader_swipes",swipes.isChecked()).putBoolean("reader_volume",volume.isChecked()).putBoolean("taps",taps.isChecked()).putBoolean("touch_lock",touchLockBox.isChecked()).apply();if(!phone)prefs.edit().putInt("eink_refresh_pages",refreshSteps[refreshChoice[0]]).apply();touchLocked=touchLockBox.isChecked();if(nativeReader!=null)nativeReader.setTouchLocked(touchLocked);Repository.pocketPaused=touchLocked;if(touchLocked){hideToolbar();hideBoundaryPrompt();}
       if(nativeReader!=null)applyReaderStyle();
     }finally{OperationTrace.end(trace,"complete",0);}});settingsDialog.setOnKeyListener((dialog,key,event)->settingsVolume(key,event));
   }
 
+  private static String refreshLabel(int pages){return "Tự làm mới màn sau: "+(pages==0?"Tắt":pages+" trang");}
   private volatile boolean transferWorking;
   private void transferDialog(){String path;try{path=DataTransfer.archive(this).getAbsolutePath();}catch(Exception error){message(error.getMessage());return;}new ReaderDialogBuilder(this).setTitle("Sao lưu / chuyển thiết bị").setMessage("Database đã nằm trong bộ nhớ trong. Gói chuyển dữ liệu ở:\n"+path+"\n\nCopy Hako-transfer.zip bằng USB sang cùng thư mục trên thiết bị mới. Phiên đăng nhập HAKO không nằm trong gói; thiết bị mới cần đăng nhập lại.").setPositiveButton("Sao lưu đầy đủ",(d,w)->exportTransfer(true)).setNeutralButton("Chỉ thông tin",(d,w)->exportTransfer(false)).setNegativeButton("Nhận gói",(d,w)->new ReaderDialogBuilder(this).setTitle("Nhận trên thiết bị mới").setMessage("Chỉ dùng khi app chưa có truyện để tránh ghi đè. Bạn đã copy Hako-transfer.zip vào thư mục được hiển thị chưa?").setPositiveButton("Nhận gói",(a,b)->importTransfer()).setNegativeButton("Đóng",null).show()).show();}
   private void exportTransfer(boolean content){if(transferWorking){message("Đang xử lý gói dữ liệu");return;}transferWorking=true;final File[] file={null};taskOp("data.export","Đang sao lưu dữ liệu…",()->{try{file[0]=DataTransfer.export(this,content);return null;}finally{transferWorking=false;}},()->message("Đã tạo gói "+(content?"đầy đủ":"thông tin")+" tại:\n"+file[0].getAbsolutePath()+"\nGói có thông tin riêng; chỉ chuyển sang thiết bị của bạn."));}
@@ -1974,7 +2035,10 @@ public class MainActivity extends Activity {
 
   @Override public void onWindowFocusChanged(boolean focused) {
     super.onWindowFocusChanged(focused);
+    if(focused)EinkStyle.immersive(getWindow());
     if(!focused)cancelLockKey();
+    // Touch lock (pocket): an edge swipe may still open the shade; close it at once (vendor panel lock is unusable by apps).
+    if(!focused&&touchLocked&&DeviceProfile.eink(this)&&!EinkStyle.ownDialogShowing()){shadeCollapses++;EinkStyle.collapseShade(this);}
   }
 
   private void handleSingleKeyAction(int dir) {
@@ -2104,7 +2168,7 @@ public class MainActivity extends Activity {
   private void onlineList(String title,String url){
     leaveReader();reset();bookId="";chapterId="";boolean eink=DeviceProfile.eink(this),search=android.net.Uri.parse(url).getPath().equals("/tim-kiem");
     final Runnable[] reload={null};
-    LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.addView(new IconButton(this,4,"Quay lại",this::goBack),new LinearLayout.LayoutParams(dp(48),dp(48)));if(!eink&&!search){LinearLayout heading=new LinearLayout(this);heading.setOrientation(1);heading.addView(BookUi.text(this,title,18,true));heading.addView(BookUi.text(this,discoveryCategory(url)+("1".equals(android.net.Uri.parse(url).getQueryParameter("hoanthanh"))?" · Hoàn thành":" · Mọi trạng thái"),12,false));header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));header.addView(new IconButton(this,13,"Bộ lọc",()->discoveryFilters(title,url)),new LinearLayout.LayoutParams(dp(48),dp(48)));}else header.addView(BookUi.text(this,title,18,true),new LinearLayout.LayoutParams(0,-2,1));header.addView(new IconButton(this,8,"Làm mới danh sách",()->{if(reload[0]!=null&&discoveryOpeningGeneration!=generation)reload[0].run();}),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(header);
+    LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.addView(new IconButton(this,4,"Quay lại",this::goBack),new LinearLayout.LayoutParams(dp(48),dp(48)));if(!eink&&!search){LinearLayout heading=new LinearLayout(this);heading.setOrientation(1);heading.addView(BookUi.text(this,title,18,true));heading.addView(BookUi.text(this,discoveryCategory(url)+("1".equals(android.net.Uri.parse(url).getQueryParameter("hoanthanh"))?" · Hoàn thành":" · Mọi trạng thái"),12,false));header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));header.addView(new IconButton(this,13,"Bộ lọc",()->discoveryFilters(title,url)),new LinearLayout.LayoutParams(dp(48),dp(48)));}else header.addView(BookUi.text(this,title,18,true),new LinearLayout.LayoutParams(0,-2,1));header.addView(new IconButton(this,8,"Làm mới danh sách",()->{if(reload[0]!=null&&discoveryOpeningGeneration!=generation)reload[0].run();}),new LinearLayout.LayoutParams(dp(48),dp(48)));addDeviceStatus(header);root.addView(header);
     if(!search){
       String selected=android.net.Uri.parse(url).getQueryParameter("sapxep");boolean newest="truyenmoi".equals(selected);
       if(eink){BookUi.Flow filters=BookUi.flow(this);filters.setPadding(dp(10),0,dp(10),0);filters.addView(button((newest?"Truyện mới":"Cập nhật")+" ▾",()->new ReaderDialogBuilder(this).setItems(new String[]{"Mới cập nhật","Truyện mới"},(d,n)->onlineList(n==0?"Mới cập nhật":"Truyện mới",onlineParam(url,"sapxep",n==0?"capnhat":"truyenmoi"))).show()));filters.addView(button(discoveryCategory(url)+" ▾",()->discoveryFilters(title,url)));root.addView(filters,new LinearLayout.LayoutParams(-1,-2));}
@@ -2151,17 +2215,35 @@ public class MainActivity extends Activity {
     List<JSONObject> rows=new ArrayList<>();JSONArray items=data.optJSONArray("books");Map<String,Boolean> favorites=new HashMap<>();if(readyLibrary!=null)for(Store.Book b:readyLibrary.books)favorites.put(b.id,b.pinned);
     if(items!=null)for(int n=0;n<items.length();n++){JSONObject row=items.optJSONObject(n);if(row!=null){if(favorites.containsKey(row.optString("id")))try{row.put("favorite",favorites.get(row.optString("id")));}catch(Exception ignored){}rows.add(row);}}
     list.setAdapter(new ArrayAdapter<JSONObject>(this,0,rows){public View getView(int n,View recycled,ViewGroup parent){
-      JSONObject row=getItem(n);boolean eink=DeviceProfile.eink(MainActivity.this);LinearLayout card=new LinearLayout(MainActivity.this);card.setOrientation(1);card.setPadding(dp(eink?12:16),dp(eink?5:10),dp(eink?12:16),dp(eink?5:10));
-      LinearLayout identity=new LinearLayout(MainActivity.this);
-      if(!eink){ImageView cover=new ImageView(MainActivity.this);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);cover.setContentDescription("Ảnh bìa "+row.optString("title"));identity.addView(cover,new LinearLayout.LayoutParams(dp(64),dp(96)));loadCover(cover,row.optString("cover_asset"),row.optString("cover_url"));}
-      LinearLayout labels=new LinearLayout(MainActivity.this);labels.setOrientation(1);labels.setPadding(eink?0:dp(12),0,0,0);labels.addView(BookUi.text(MainActivity.this,row.optString("title"),eink?16:18,true));
-      LinearLayout secondary=new LinearLayout(MainActivity.this);secondary.setGravity(Gravity.CENTER_VERTICAL);TextView category=BookUi.text(MainActivity.this,row.optString("category")+(row.optString("status").isEmpty()?"":" · "+row.optString("status")),14,false);secondary.addView(category,new LinearLayout.LayoutParams(0,-2,1));
-      BookUi.Flow actions=BookUi.flow(MainActivity.this);Button favorite=button(row.optBoolean("favorite")?"♥":"♡",()->discoveryAction(row,false));favorite.setContentDescription(row.optBoolean("favorite")?"Bỏ yêu thích":"Thêm yêu thích");favorite.setTextSize(20);Button download=button("↓",()->discoveryAction(row,true));download.setContentDescription(eink?"Tải chữ":"Tải truyện");download.setTextSize(20);actions.addView(favorite,new ViewGroup.LayoutParams(dp(48),dp(48)));actions.addView(download,new ViewGroup.LayoutParams(dp(48),dp(48)));
-      if(eink){category.setText(row.optString("status"));if(category.length()==0)category.setVisibility(View.GONE);}else{secondary.removeView(category);labels.addView(category,new LinearLayout.LayoutParams(-1,-2));labels.addView(actions,new LinearLayout.LayoutParams(-1,-2));}
-      JSONArray tags=row.optJSONArray("tags");if(!eink&&tags!=null&&tags.length()>0)labels.addView(BookUi.text(MainActivity.this,android.text.TextUtils.join(" · ",jsonStrings(tags)),13,false));
-      identity.addView(labels,new LinearLayout.LayoutParams(0,-2,1));card.addView(identity);
-      if(eink){secondary.addView(actions,new LinearLayout.LayoutParams(dp(108),-2));card.addView(secondary);}
-      String latest=row.optString("latest_chapter",row.optString("info")).replace(row.optString("title"),"").trim();if(!latest.isEmpty()){TextView chapter=BookUi.text(MainActivity.this,latest,14,false);if(eink){secondary.removeView(category);secondary.addView(chapter,0,new LinearLayout.LayoutParams(0,-2,1));}else card.addView(chapter);}if(!row.optString("updated_text").isEmpty())card.addView(BookUi.text(MainActivity.this,row.optString("updated_text"),13,false));
+      JSONObject row=getItem(n);boolean eink=DeviceProfile.eink(MainActivity.this);
+      Button favorite=button(row.optBoolean("favorite")?"♥":"♡",()->discoveryAction(row,false));favorite.setContentDescription(row.optBoolean("favorite")?"Bỏ yêu thích":"Thêm yêu thích");favorite.setTextSize(20);
+      Button download=button("↓",()->discoveryAction(row,true));download.setContentDescription(eink?"Tải chữ":"Tải truyện");download.setTextSize(20);
+      String latest=row.optString("latest_chapter",row.optString("info")).replace(row.optString("title"),"").trim();
+      LinearLayout card=new LinearLayout(MainActivity.this);
+      if(eink){
+        // Fixed frame: two title lines, two detail lines, both actions stacked at the right.
+        card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(12),dp(3),dp(4),dp(3));
+        LinearLayout words=new LinearLayout(MainActivity.this);words.setOrientation(1);
+        TextView name=BookUi.text(MainActivity.this,row.optString("title"),16,true);words.addView(name);
+        LinearLayout detail=new LinearLayout(MainActivity.this);detail.setOrientation(1);
+        String extra=joined(row.optString("status"),row.optString("updated_text"));
+        TextView chapter=BookUi.text(MainActivity.this,latest,14,false),note=extra.isEmpty()?null:BookUi.text(MainActivity.this,extra,14,false);detail.addView(chapter);if(note!=null)detail.addView(note);words.addView(detail);
+        card.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout column=new LinearLayout(MainActivity.this);column.setOrientation(1);column.addView(favorite,new LinearLayout.LayoutParams(dp(48),dp(48)));column.addView(download,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout.LayoutParams beside=new LinearLayout.LayoutParams(dp(48),-2);beside.setMargins(dp(6),0,0,0);card.addView(column,beside);
+        EinkStyle.applyTree(card);BookUi.lines(name,2);BookUi.lines(chapter,note==null?2:1);if(note!=null)BookUi.lines(note,1);
+      }else{
+        card.setOrientation(1);card.setPadding(dp(16),dp(10),dp(16),dp(10));
+        LinearLayout identity=new LinearLayout(MainActivity.this);
+        ImageView cover=new ImageView(MainActivity.this);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);cover.setContentDescription("Ảnh bìa "+row.optString("title"));identity.addView(cover,new LinearLayout.LayoutParams(dp(64),dp(96)));loadCover(cover,row.optString("cover_asset"),row.optString("cover_url"));
+        LinearLayout labels=new LinearLayout(MainActivity.this);labels.setOrientation(1);labels.setPadding(dp(12),0,0,0);labels.addView(BookUi.text(MainActivity.this,row.optString("title"),18,true));
+        labels.addView(BookUi.text(MainActivity.this,row.optString("category")+(row.optString("status").isEmpty()?"":" · "+row.optString("status")),14,false),new LinearLayout.LayoutParams(-1,-2));
+        BookUi.Flow actions=BookUi.flow(MainActivity.this);actions.addView(favorite,new ViewGroup.LayoutParams(dp(48),dp(48)));actions.addView(download,new ViewGroup.LayoutParams(dp(48),dp(48)));labels.addView(actions,new LinearLayout.LayoutParams(-1,-2));
+        JSONArray tags=row.optJSONArray("tags");if(tags!=null&&tags.length()>0)labels.addView(BookUi.text(MainActivity.this,android.text.TextUtils.join(" · ",jsonStrings(tags)),13,false));
+        identity.addView(labels,new LinearLayout.LayoutParams(0,-2,1));card.addView(identity);
+        if(!latest.isEmpty())card.addView(BookUi.text(MainActivity.this,latest,14,false));
+        if(!row.optString("updated_text").isEmpty())card.addView(BookUi.text(MainActivity.this,row.optString("updated_text"),13,false));
+      }
       card.setOnClickListener(v->openDiscovery(row,list,title,url));return card;
     }});
     if(rows.isEmpty()&&list.getEmptyView() instanceof TextView)((TextView)list.getEmptyView()).setText(android.net.Uri.parse(url).getPath().equals("/tim-kiem")?"Không tìm thấy truyện phù hợp. Hãy thử từ khóa khác.":"Danh sách hiện chưa có truyện phù hợp với bộ lọc.");

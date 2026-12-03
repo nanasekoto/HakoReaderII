@@ -15,6 +15,13 @@ public class FixTest {
    List<Integer> pages=PageBreaks.split(top,bottom,height,anchor);check(pages.get(0)==0&&pages.contains(anchor),"Resume anchor is page boundary");
    for(int p=0;p<pages.size();p++){int a=pages.get(p),end=p+1<pages.size()?pages.get(p+1):n;check(end>a&&bottom[end-1]-top[a]<=height,"Whole lines fit every page");}
   }
+  // S4 1.0.4: the first page leaves room for the chapter title; later pages and the resume anchor are unaffected.
+  {int[] t={0,30,60,90,120,150,180,210,240},b={30,60,90,120,150,180,210,240};
+   List<Integer> plain=PageBreaks.split(t,b,120,-1),titled=PageBreaks.split(t,b,120,60,-1);
+   check(plain.equals(Arrays.asList(0,4)),"Uniform pages hold four lines");
+   check(titled.equals(Arrays.asList(0,2,6)),"Title band shortens only the first page");
+   check(PageBreaks.split(t,b,120,60,5).contains(5),"Resume anchor stays a page boundary with a title band");
+   check(PageBreaks.split(new int[]{0,900,920},new int[]{900,920},300,50,0).equals(Arrays.asList(0,1)),"Oversized first line still progresses with a title band");}
   check(PageBreaks.split(new int[]{0,900,920},new int[]{900,920},300,0).equals(Arrays.asList(0,1)),"Oversized block progresses without infinite loop");
   
   // Invariant 1: Multi-domain support

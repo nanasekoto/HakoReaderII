@@ -35,9 +35,12 @@ public final class NativeReader extends View {
  public void setNotice(String value){if(java.util.Objects.equals(notice,value))return;notice=value;long revision=++noticeRevision;invalidate();if(!value.isEmpty())postDelayed(()->{if(revision==noticeRevision){notice="";invalidate();}},7000);}
  private final TextPaint statusPaint=new TextPaint(Paint.ANTI_ALIAS_FLAG);
  private int headerHeight=0,footerHeight=0,remainingChapters=-1;
+ /** S4: room above the first line; text right under the bezel was hard to read (owner photo). */
+ private int topGap=0;
  public void setRemainingChapters(int value){if(remainingChapters!=value){remainingChapters=value;invalidate();}}
  public String remainingChapterText(){return remainingChapters<0?"Còn ? ch":"Còn "+remainingChapters+" ch";}
- public void setTitles(String book,String chapter){this.bookTitle=book==null?"":book.trim();this.chapterTitle=chapter==null?"":chapter.trim();invalidate();}
+ public void setTitles(String book,String chapter){String nextChapter=chapter==null?"":chapter.trim();boolean changed=!nextChapter.equals(chapterTitle);this.bookTitle=book==null?"":book.trim();this.chapterTitle=nextChapter;if(changed&&eink&&layout!=null){capture();reflow();}else invalidate();}
+ private final boolean eink;private StaticLayout titleLayout;private int titleBand;
  private boolean isSyncing=false;private int syncPct=100;
  public void setSyncStatus(boolean syncing,int pct){
   if(this.isSyncing!=syncing||this.syncPct!=pct){
@@ -52,8 +55,11 @@ public final class NativeReader extends View {
   super(c);this.chapterDir=dir;this.listener=listener;setBackgroundColor(Color.WHITE);setFocusable(true);paint.setColor(Color.BLACK);
   statusPaint.setColor(Color.rgb(80,80,80));statusPaint.setTypeface(Typeface.DEFAULT);
   float sp10=12f*getResources().getDisplayMetrics().scaledDensity;statusPaint.setTextSize(sp10);
-  headerHeight=(int)(16*getResources().getDisplayMetrics().density);
-  footerHeight=(int)(16*getResources().getDisplayMetrics().density);
+  eink=DeviceProfile.eink(c);
+  headerHeight=eink?0:(int)(16*getResources().getDisplayMetrics().density);
+  if(eink){paint.setSubpixelText(false);statusPaint.setColor(Color.BLACK);statusPaint.setTextSize(EinkStyle.MIN_TEXT_SP*getResources().getDisplayMetrics().scaledDensity);}
+  footerHeight=(int)((eink?20:16)*getResources().getDisplayMetrics().density);
+  topGap=eink?(int)(10*getResources().getDisplayMetrics().density):0;
  }
  public static final class Prepared {
   final String html;final SpannableStringBuilder text;final ArrayList<Integer> anchors;final int para,indent;
@@ -195,14 +201,16 @@ public final class NativeReader extends View {
  private void reflow(){
   long begun=Diagnostics.now();Diagnostics.count("reader.reflow");
   int width=getWidth()-2*margin;
-  int textTop=headerHeight,textBottom=getHeight()-footerHeight;
+  int textTop=headerHeight+topGap,textBottom=getHeight()-footerHeight;
   int height=textBottom-textTop;
   if(width<=0||height<=0||text.length()==0)return;OperationTrace.Span trace=OperationTrace.begin("read.layout",android.os.SystemClock.elapsedRealtime(),OperationTrace.current()!=null?OperationTrace.current():!layoutLinked?openOperation:null);layoutLinked=true;try{
   for(ImageSpan span:text.getSpans(0,text.length(),ImageSpan.class)){Drawable d=span.getDrawable();int[] original=imageSizes.get(d);if(original==null){original=new int[]{Math.max(1,d.getBounds().width()),Math.max(1,d.getBounds().height())};imageSizes.put(d,original);}float scale=Math.min(1f,Math.min((float)width/original[0],Math.max(1,height-2*paint.getTextSize())/original[1]));d.setBounds(0,0,Math.max(1,(int)(original[0]*scale)),Math.max(1,(int)(original[1]*scale)));}
   layout=StaticLayout.Builder.obtain(text,0,text.length(),paint,width).setIncludePad(true).setLineSpacing(0,line).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build();
   int p=Math.min(Math.max(0,pendingParagraph),anchors.size()-1),a=anchors.get(p),b=p+1<anchors.size()?anchors.get(p+1):text.length();int target=a+Math.round(pendingFraction*(b-a));int targetLine=layout.getLineForOffset(Math.min(text.length(),target));
   int[] top=new int[layout.getLineCount()+1],bottom=new int[layout.getLineCount()];for(int i=0;i<top.length;i++)top[i]=layout.getLineTop(i);for(int i=0;i<bottom.length;i++)bottom[i]=layout.getLineBottom(i);
-  pages.clear();for(int start:PageBreaks.split(top,bottom,height,targetLine))pages.add(start);
+  titleLayout=null;titleBand=0;
+  if(eink&&!scrolling&&!chapterTitle.isEmpty()){TextPaint tp=new TextPaint(paint);tp.setFakeBoldText(true);titleLayout=StaticLayout.Builder.obtain(chapterTitle,0,chapterTitle.length(),tp,width).setIncludePad(false).build();titleBand=Math.min(height/2,titleLayout.getHeight()+(int)(paraSpaceDp*getResources().getDisplayMetrics().density));}
+  pages.clear();for(int start:PageBreaks.split(top,bottom,height,height-titleBand,targetLine))pages.add(start);
   if(openAtEnd&&!pages.isEmpty()){page=pages.size()-1;openAtEnd=false;}
   else{page=pages.indexOf(targetLine);if(page<0)page=0;}
   if(scrolling)scrollOffset=Math.min(maxScroll(),layout.getLineTop(targetLine));
@@ -210,13 +218,13 @@ public final class NativeReader extends View {
  }
  protected void onDraw(Canvas c){
   super.onDraw(c);if(layout==null||pages.isEmpty())return;long cpuDraw=Diagnostics.cpuBegin();
-  int textTop=headerHeight,textBottom=getHeight()-footerHeight;
+  int textTop=headerHeight+topGap,textBottom=getHeight()-footerHeight;
   int availW=getWidth()-2*margin;
 
   // 1. Top Header: Flush to the top edge (within 15dp header)
   float headerY=(int)(11.5f*getResources().getDisplayMetrics().density);
   statusPaint.setTextAlign(Paint.Align.LEFT);
-  if(!bookTitle.isEmpty()||!chapterTitle.isEmpty()){
+  if(headerHeight>0&&(!bookTitle.isEmpty()||!chapterTitle.isEmpty())){
    String lockPrefix=touchLocked?"[Khóa] ":"";
    String headerText=!notice.isEmpty()?notice:lockPrefix+(bookTitle.isEmpty()?chapterTitle:(chapterTitle.isEmpty()?bookTitle:bookTitle+" · "+chapterTitle));
    float textW=statusPaint.measureText(headerText);
@@ -230,28 +238,36 @@ public final class NativeReader extends View {
   }
 
   statusPaint.setStrokeWidth(getResources().getDisplayMetrics().density*0.65f);
-  c.drawLine(margin,textTop-1,getWidth()-margin,textTop-1,statusPaint);
+  if(headerHeight>0)c.drawLine(margin,textTop-1,getWidth()-margin,textTop-1,statusPaint);
   c.drawLine(margin,textBottom+1,getWidth()-margin,textBottom+1,statusPaint);
 
   // 2. Story Content strictly clipped inside textTop..textBottom
   int first=pages.get(page),end=page+1<pages.size()?pages.get(page+1):layout.getLineCount();
   int top=scrolling?scrollOffset:layout.getLineTop(first);
+  int band=!scrolling&&first==0&&titleLayout!=null?titleBand:0;
+  if(band>0){c.save();c.translate(margin,textTop);titleLayout.draw(c);c.restore();}
+  float spread=scrolling?0:lineSpread(first,end,textBottom-textTop-band);
+  if(spread>0){
+   // Each line moves down a little so the last line ends on the bottom edge, like the first starts on the top one.
+   for(int i=first;i<end;i++){float shift=spread*(i-first);c.save();c.clipRect(margin,textTop+band+layout.getLineTop(i)-top+shift,getWidth()-margin,textTop+band+layout.getLineBottom(i)-top+shift);c.translate(margin,textTop+band-top+shift);layout.draw(c);c.restore();}
+  }else{
   c.save();
-  c.clipRect(margin,textTop,getWidth()-margin,
-      scrolling?textBottom:Math.min(textBottom, textTop + layout.getLineBottom(end-1) - top));
-  c.translate(margin,textTop-top);
+  c.clipRect(margin,textTop+band,getWidth()-margin,
+      scrolling?textBottom:Math.min(textBottom, textTop + band + layout.getLineBottom(end-1) - top));
+  c.translate(margin,textTop+band-top);
   layout.draw(c);
   c.restore();
+  }
 
   // 3. Bottom Footer: Flush to the bottom edge (within 15dp footer)
-  float footerY=getHeight()-(int)(3.5f*getResources().getDisplayMetrics().density);
+  float footerY=getHeight()-(int)((eink?4f:3.5f)*getResources().getDisplayMetrics().density);
 
   statusPaint.setTextAlign(Paint.Align.LEFT);
   String pageStr=(page+1)+" / "+pages.size();
   c.drawText(pageStr,margin,footerY,statusPaint);
 
   statusPaint.setTextAlign(Paint.Align.CENTER);
-  String centerStatus=(touchLocked?"[Khóa] ":"")+(isSyncing?("⤓ "+syncPct+"%"):(syncPct>=100?"✓ Xong":"Ⅱ"));
+  String centerStatus=eink?(!notice.isEmpty()?notice:(touchLocked?"Khóa · ":"")+(isSyncing?("Tải "+syncPct+"%"):EinkStyle.deviceStatus(getContext()))):(touchLocked?"[Khóa] ":"")+(isSyncing?("⤓ "+syncPct+"%"):(syncPct>=100?"✓ Xong":""));
   String remaining=remainingChapterText();float room=Math.max(0,getWidth()-2*(margin+Math.max(statusPaint.measureText(pageStr),statusPaint.measureText(remaining))+8*getResources().getDisplayMetrics().density));centerStatus=android.text.TextUtils.ellipsize(centerStatus,statusPaint,room,android.text.TextUtils.TruncateAt.END).toString();c.drawText(centerStatus,getWidth()/2f,footerY,statusPaint);
 
   statusPaint.setTextAlign(Paint.Align.RIGHT);
@@ -261,7 +277,7 @@ public final class NativeReader extends View {
   statusPaint.setTextAlign(Paint.Align.LEFT);
   Diagnostics.cpuEnd("reader.draw",cpuDraw);
  }
- public void turn(int direction){if(layout==null||pages.isEmpty())return;if(scrolling){int next=Math.max(0,Math.min(maxScroll(),scrollOffset+(direction>0?1:-1)*(getHeight()-headerHeight-footerHeight)));if(next==scrollOffset)listener.boundary(direction);else{scrollOffset=next;updateScrollPage();invalidate();publish();}return;}Diagnostics.readerInput();long cpuTurn=Diagnostics.cpuBegin();long turnStarted=Diagnostics.now();listener.dismissToolbar();int next=page+(direction>0?1:-1);if(next<0||next>=pages.size()){listener.boundary(direction);return;}page=next;invalidate();publish();long elapsed=Math.max(0,Diagnostics.now()-turnStarted);OperationTrace.pageTurn(elapsed);Diagnostics.pageTurn(turnStarted);Diagnostics.cpuEnd("reader.turn",cpuTurn);}
+ public void turn(int direction){if(layout==null||pages.isEmpty())return;if(scrolling){int next=Math.max(0,Math.min(maxScroll(),scrollOffset+(direction>0?1:-1)*(getHeight()-headerHeight-topGap-footerHeight)));if(next==scrollOffset)listener.boundary(direction);else{scrollOffset=next;updateScrollPage();invalidate();publish();}return;}Diagnostics.readerInput();long cpuTurn=Diagnostics.cpuBegin();long turnStarted=Diagnostics.now();listener.dismissToolbar();int next=page+(direction>0?1:-1);if(next<0||next>=pages.size()){listener.boundary(direction);return;}page=next;invalidate();publish();long elapsed=Math.max(0,Diagnostics.now()-turnStarted);OperationTrace.pageTurn(elapsed);Diagnostics.pageTurn(turnStarted);Diagnostics.cpuEnd("reader.turn",cpuTurn);}
  public int findText(String query,int from){if(layout==null||query==null||query.trim().isEmpty())return -1;java.util.regex.Matcher match=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(query),java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE).matcher(text);if(!match.find(Math.max(0,Math.min(from,text.length()))))return -1;int at=match.start(),lineIndex=layout.getLineForOffset(at);if(scrolling){scroller.forceFinished(true);scrollOffset=Math.min(maxScroll(),layout.getLineTop(lineIndex));updateScrollPage();}else{int found=Collections.binarySearch(pages,lineIndex);page=Math.max(0,found>=0?found:-found-2);}listener.dismissToolbar();invalidate();publish();return at;}
  public void jump(boolean end){if(pages.isEmpty())return;if(scrolling){scrollOffset=end?maxScroll():0;updateScrollPage();invalidate();publish();return;}listener.dismissToolbar();page=end?pages.size()-1:0;invalidate();publish();}
  private void showImage(File file){
@@ -295,7 +311,7 @@ public final class NativeReader extends View {
      performClick();
      if(swiped){swiped=false;listener.toolbar();return true;}
      if(layout!=null&&!pages.isEmpty()){
-       float x=e.getX()-margin,y=e.getY()-headerHeight+(scrolling?scrollOffset:layout.getLineTop(pages.get(page)));
+       float x=e.getX()-margin,y=e.getY()-headerHeight-topGap+(scrolling?scrollOffset:layout.getLineTop(pages.get(page)));
        int ln=layout.getLineForVertical((int)y);
        if(x>=layout.getLineLeft(ln)&&x<=layout.getLineRight(ln)){
          int off=layout.getOffsetForHorizontal(ln,x);
@@ -327,7 +343,14 @@ public final class NativeReader extends View {
  }
  public boolean performClick(){super.performClick();return true;}
  public void checkpoint(){if(scrolling&&layout!=null){scroller.forceFinished(true);publish();}}
- private int maxScroll(){return layout==null?0:Math.max(0,layout.getHeight()-(getHeight()-headerHeight-footerHeight));}
+ /** S4 only: extra space between lines of a full page, so leftover room less than a line is shared out. 0 on the last page of a chapter or when the gap is not a line's worth. */
+ public float lineSpread(int first,int end,int room){
+  if(!eink||layout==null||end>=layout.getLineCount()||end-first<2)return 0;
+  int used=layout.getLineBottom(end-1)-layout.getLineTop(first),left=room-used,next=layout.getLineBottom(end)-layout.getLineTop(end);
+  if(left<=0||left>=next)return 0;
+  return (float)left/(end-first-1);
+ }
+ private int maxScroll(){return layout==null?0:Math.max(0,layout.getHeight()-(getHeight()-headerHeight-topGap-footerHeight));}
  private void updateScrollPage(){if(layout==null)return;int line=layout.getLineForVertical(scrollOffset);int found=Collections.binarySearch(pages,line);page=scrollOffset>=maxScroll()?Math.max(0,pages.size()-1):Math.min(Math.max(0,pages.size()-2),Math.max(0,found>=0?found:-found-2));}
  @Override public void computeScroll(){if(scrolling&&scroller.computeScrollOffset()){scrollOffset=scroller.getCurrY();updateScrollPage();invalidate();if(!scroller.isFinished())postInvalidateOnAnimation();else publish();}}
 
