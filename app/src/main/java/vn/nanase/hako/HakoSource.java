@@ -54,7 +54,8 @@ final class HakoSource implements BookSource {
     ServerSource.repairCachedImages(c,ch);
   }
 
+  /** Presses the shelf "read" action for this title on the selected Hako origin. */
   @Override public String markRead(Context c, String bookId) throws Exception {
-    throw new UnsupportedOperationException();
+    return RenderedPage.action(c,HakoParser.ORIGIN+"/ke-sach","read:"+bookId.substring(bookId.lastIndexOf('-')+1));
   }
 }

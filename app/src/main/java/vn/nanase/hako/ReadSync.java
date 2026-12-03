@@ -16,7 +16,7 @@ public final class ReadSync extends JobService {
   private static final Object gate=new Object();
   private static boolean workerActive,demand,recheckRequested;
   interface Web {boolean connected(Context c);void catalog(Context c,Store.Book b)throws Exception;String action(Context c,String id)throws Exception;}
-  static volatile Web web=new Web(){public boolean connected(Context c){return ReadSync.connected(c);}public void catalog(Context c,Store.Book b)throws Exception{Repository.catalog(c,b,true);}public String action(Context c,String id)throws Exception{return RenderedPage.action(c,HakoParser.ORIGIN+"/ke-sach","read:"+id.substring(id.lastIndexOf('-')+1));}};
+  static volatile Web web=new Web(){public boolean connected(Context c){return ReadSync.connected(c);}public void catalog(Context c,Store.Book b)throws Exception{Repository.catalog(c,b,true);}public String action(Context c,String id)throws Exception{return Sources.forBook(id).markRead(c,id);}};
   private static final ThreadLocal<java.util.concurrent.atomic.AtomicBoolean> stopped=new ThreadLocal<>();
   private final Map<JobParameters,java.util.concurrent.atomic.AtomicBoolean> jobsRunning=new java.util.concurrent.ConcurrentHashMap<>();
   public static void schedule(Context c){kick(c,"event");}
